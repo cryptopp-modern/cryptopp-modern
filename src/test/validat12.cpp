@@ -2904,6 +2904,124 @@ static bool TestHSSCrossKeyNegative(const char* name)
 	}
 }
 
+// The level count in the public key must match the verifier's parameter set.
+// Checked through the raw and SPKI imports, and with a one-level and a
+// two-level verifier.
+static bool TestHSSLevelCountMismatch()
+{
+	const char *name = "HSS[2]/LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W8";
+	AutoSeededRandomPool rng;
+
+	try {
+		typedef HSS_SHA256_H5_W8_L2_Params Params;
+		typedef HSSVerifier<Params> VerifierType;
+
+		HSSPrivateKey<Params> privKey;
+		privKey.GenerateRandom(rng, g_nullNameValuePairs);
+		HSSPublicKey<Params> pubKey;
+		privKey.MakePublicKey(pubKey);
+
+		InsecureMemoryStateStore store(Params::TotalSignatures());
+		HSSSigner<Params> signer(privKey, store);
+
+		const std::string message = "Level count mismatch test message";
+		const byte *msg = reinterpret_cast<const byte*>(message.data());
+		SecByteBlock signature(signer.SignatureLength());
+		signer.SignMessage(rng, msg, message.size(), signature.begin());
+
+		const size_t keyLen = pubKey.GetPublicKeyByteLength();
+		std::string spki;
+		StringSink spkiSink(spki);
+		pubKey.DEREncode(spkiSink);
+		if (spki.size() < keyLen ||
+		    std::memcmp(spki.data() + spki.size() - keyLen, pubKey.GetPublicKeyBytePtr(), keyLen) != 0) {
+			std::cout << "FAILED:  " << name << " level count: SPKI does not end with the key (setup)" << std::endl;
+			return false;
+		}
+
+		// The value written to the L field of the key. The first case is the
+		// key's own value and must verify.
+		static const struct { word32 levels; const char *label; bool valid; } cases[] = {
+			{ 2, "L = 2 (unaltered)", true },
+			{ 0, "L = 0", false },
+			{ 1, "L = 1", false },
+			{ 3, "L = 3", false },
+			{ 9, "L = 9", false },
+			{ 0xFFFFFFFF, "L = 0xFFFFFFFF", false }
+		};
+
+		bool pass = true;
+		for (size_t i = 0; i < COUNTOF(cases); i++)
+		{
+			SecByteBlock raw(pubKey.GetPublicKeyBytePtr(), keyLen);
+			PutWord(false, BIG_ENDIAN_ORDER, raw.begin(), cases[i].levels);
+			std::string der(spki);
+			der.replace(der.size() - keyLen, 4, reinterpret_cast<const char*>(raw.begin()), 4);
+
+			VerifierType rawVerifier(raw.begin(), raw.size());
+			if (rawVerifier.VerifyMessage(msg, message.size(),
+			        signature.begin(), signature.size()) != cases[i].valid) {
+				std::cout << "FAILED:  " << name << " level count: " << cases[i].label
+				          << ", raw import" << std::endl;
+				pass = false;
+			}
+
+			VerifierType spkiVerifier;
+			StringSource source(der, true);
+			spkiVerifier.AccessKey().BERDecode(source);
+			if (spkiVerifier.VerifyMessage(msg, message.size(),
+			        signature.begin(), signature.size()) != cases[i].valid) {
+				std::cout << "FAILED:  " << name << " level count: " << cases[i].label
+				          << ", SPKI import" << std::endl;
+				pass = false;
+			}
+		}
+
+		VerifierType unsetVerifier;
+		if (unsetVerifier.VerifyMessage(msg, message.size(), signature.begin(), signature.size())) {
+			std::cout << "FAILED:  " << name << " level count: default-constructed verifier" << std::endl;
+			pass = false;
+		}
+
+		// A rejection must leave the accumulator ready for the next message.
+		SecByteBlock wrongKey(pubKey.GetPublicKeyBytePtr(), keyLen);
+		PutWord(false, BIG_ENDIAN_ORDER, wrongKey.begin(), word32(3));
+		VerifierType wrongVerifier(wrongKey.begin(), wrongKey.size());
+		VerifierType goodVerifier(pubKey.GetPublicKeyBytePtr(), keyLen);
+		member_ptr<PK_MessageAccumulator> accum(goodVerifier.NewVerificationAccumulator());
+		wrongVerifier.InputSignature(*accum, signature.begin(), signature.size());
+		accum->Update(msg, message.size());
+		const bool wrongAccepted = wrongVerifier.VerifyAndRestart(*accum);
+		goodVerifier.InputSignature(*accum, signature.begin(), signature.size());
+		accum->Update(msg, message.size());
+		const bool goodAccepted = goodVerifier.VerifyAndRestart(*accum);
+		if (wrongAccepted || !goodAccepted) {
+			std::cout << "FAILED:  " << name << " level count: accumulator reuse after a rejection" << std::endl;
+			pass = false;
+		}
+
+		// A one-level verifier must reject a two-level key.
+		HSSVerifier<HSS_SHA256_H5_W8_L1_Params> oneLevel(pubKey.GetPublicKeyBytePtr(), keyLen);
+		const size_t lmsSigLen = oneLevel.SignatureLength() - 4;
+		SecByteBlock cut(oneLevel.SignatureLength());
+		std::memset(cut.begin(), 0, 4);
+		std::memcpy(cut.begin() + 4, signature.begin() + 4, lmsSigLen);
+		const byte *childKey = signature.begin() + 4 + lmsSigLen;
+		if (oneLevel.VerifyMessage(childKey, keyLen - 4, cut.begin(), cut.size())) {
+			std::cout << "FAILED:  " << name << " level count: two-level key, one-level verifier" << std::endl;
+			pass = false;
+		}
+
+		if (pass)
+			std::cout << "passed:  " << name << " level count mismatch rejected" << std::endl;
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " level count mismatch - " << e.what() << std::endl;
+		return false;
+	}
+}
+
 template <class HSS_PARAMS>
 static bool TestHSSMultipleSignatures(const char* name)
 {
@@ -5528,6 +5646,7 @@ bool ValidateHSS()
 	pass = TestHSSMalformedSignatures() && pass;
 	pass = TestHSSCrossKeyNegative<HSS_SHA256_H5_W8_L2_Params>(
 		"HSS[2]/LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W8") && pass;
+	pass = TestHSSLevelCountMismatch() && pass;
 
 	// HSS-specific: subtree boundary, reconstruction, exhaustion
 	pass = TestHSSSubtreeBoundary() && pass;

@@ -1431,6 +1431,14 @@ bool HSSVerifier<HSS_PARAMS>::VerifyAndRestart(
     MessageAccumulatorType &accum =
         static_cast<MessageAccumulatorType&>(messageAccumulator);
 
+    // The key's level count must match the parameter set. With the Nspk check
+    // below, this gives Nspk + 1 == L (RFC 8554, Section 6.3).
+    if (m_key.GetL() != HSS_PARAMS::L)
+    {
+        accum.Restart();
+        return false;
+    }
+
     const byte *sig = accum.signature();
     const byte *message = accum.data();
     const size_t messageLen = accum.size();
