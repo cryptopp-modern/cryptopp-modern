@@ -956,6 +956,58 @@ template struct LMSSigner<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W1>;
 template struct LMSSigner<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W2>;
 template struct LMSSigner<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W4>;
 
+// SHA-256/192, verification only
+
+template struct LMSPublicKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W1>;
+template struct LMSPublicKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>;
+template struct LMSPublicKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W4>;
+template struct LMSPublicKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>;
+
+template struct LMSPublicKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W1>;
+template struct LMSPublicKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W2>;
+template struct LMSPublicKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W4>;
+template struct LMSPublicKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8>;
+
+template struct LMSPublicKey<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W1>;
+template struct LMSPublicKey<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W2>;
+template struct LMSPublicKey<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W4>;
+template struct LMSPublicKey<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W8>;
+
+template struct LMSPublicKey<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W1>;
+template struct LMSPublicKey<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W2>;
+template struct LMSPublicKey<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W4>;
+template struct LMSPublicKey<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W8>;
+
+template struct LMSPublicKey<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W1>;
+template struct LMSPublicKey<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W2>;
+template struct LMSPublicKey<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W4>;
+template struct LMSPublicKey<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W8>;
+
+template struct LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W1>;
+template struct LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>;
+template struct LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W4>;
+template struct LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>;
+
+template struct LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W1>;
+template struct LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W2>;
+template struct LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W4>;
+template struct LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8>;
+
+template struct LMSVerifier<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W1>;
+template struct LMSVerifier<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W2>;
+template struct LMSVerifier<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W4>;
+template struct LMSVerifier<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W8>;
+
+template struct LMSVerifier<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W1>;
+template struct LMSVerifier<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W2>;
+template struct LMSVerifier<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W4>;
+template struct LMSVerifier<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W8>;
+
+template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W1>;
+template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W2>;
+template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W4>;
+template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W8>;
+
 NAMESPACE_END  // CryptoPP
 
 // ==================== HSS Template Implementations ====================

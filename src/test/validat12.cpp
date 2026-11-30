@@ -17,6 +17,8 @@
 #include <fstream>
 #include <cstdio>
 #include <limits>
+#include <map>
+#include <string>
 
 #ifdef _WIN32
 # ifndef WIN32_LEAN_AND_MEAN
@@ -1567,6 +1569,151 @@ static bool TestLMSSigVerKAT()
 	}
 }
 
+struct LMSSigVerRecord
+{
+	std::string name, source, comment, pk, msg, sig, result;
+};
+
+static SecByteBlock LMSFromHex(const std::string& hex)
+{
+	std::string bin;
+	StringSource(hex, true, new HexDecoder(new StringSink(bin)));
+	return SecByteBlock(reinterpret_cast<const byte*>(bin.data()), bin.size());
+}
+
+template <class LMS_PARAMS, class OTS_PARAMS>
+static bool LMSSigVerVector(const LMSSigVerRecord& r)
+{
+	if (r.result != "pass" && r.result != "fail")
+		return false;
+
+	const SecByteBlock pk = LMSFromHex(r.pk), msg = LMSFromHex(r.msg), sig = LMSFromHex(r.sig);
+	LMSVerifier<LMS_PARAMS, OTS_PARAMS> verifier(pk, pk.size());
+	return verifier.VerifyMessage(msg, msg.size(), sig, sig.size()) == (r.result == "pass");
+}
+
+template <class LMS_PARAMS>
+static bool LMSSigVerN24(const std::string& ots, const LMSSigVerRecord& r)
+{
+	if (ots == "LMOTS-SHA256-N24-W1") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N24_W1>(r);
+	if (ots == "LMOTS-SHA256-N24-W2") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N24_W2>(r);
+	if (ots == "LMOTS-SHA256-N24-W4") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N24_W4>(r);
+	if (ots == "LMOTS-SHA256-N24-W8") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N24_W8>(r);
+	throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
+}
+
+static bool LMSSigVerDispatch(const LMSSigVerRecord& r)
+{
+	const std::string::size_type slash = r.name.find('/');
+	if (slash == std::string::npos)
+		throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
+	const std::string lms = r.name.substr(0, slash), ots = r.name.substr(slash + 1);
+
+	if (lms == "LMS-SHA256-M24-H5")  return LMSSigVerN24<LMS_SHA256_M24_H5>(ots, r);
+	if (lms == "LMS-SHA256-M24-H10") return LMSSigVerN24<LMS_SHA256_M24_H10>(ots, r);
+	if (lms == "LMS-SHA256-M24-H15") return LMSSigVerN24<LMS_SHA256_M24_H15>(ots, r);
+	if (lms == "LMS-SHA256-M24-H20") return LMSSigVerN24<LMS_SHA256_M24_H20>(ots, r);
+	if (lms == "LMS-SHA256-M24-H25") return LMSSigVerN24<LMS_SHA256_M24_H25>(ots, r);
+	throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
+}
+
+// Verification vectors for the parameter sets the library cannot sign with.
+// The NIST groups each hold one valid signature and three altered ones.
+static bool TestLMSSigVerVectors()
+{
+	const char* name = "LMS sigVer vectors";
+
+	std::ifstream file(DataDir("TestVectors/lms_sigver.txt").c_str());
+	if (!file) {
+		std::cout << "FAILED:  " << name << " cannot open TestVectors/lms_sigver.txt" << std::endl;
+		return false;
+	}
+
+	std::string line;
+	LMSSigVerRecord r;
+	std::map<std::string, unsigned int> coverage;
+
+	try {
+		while (std::getline(file, line)) {
+			if (!line.empty() && line[line.size() - 1] == '\r')
+				line.erase(line.size() - 1);
+			if (line.empty() || line[0] == '#')
+				continue;
+
+			std::string::size_type colon = line.find(':');
+			if (colon == std::string::npos)
+				continue;
+			std::string key = line.substr(0, colon);
+			std::string val = line.substr(colon + 1);
+			while (!val.empty() && val[0] == ' ')
+				val.erase(0, 1);
+
+			if (key == "Name") r.name = val;
+			else if (key == "Source") r.source = val;
+			else if (key == "Comment") r.comment = val;
+			else if (key == "PublicKey") r.pk = val;
+			else if (key == "Message") r.msg = val;
+			else if (key == "Signature") r.sig = val;
+			else if (key == "Result") r.result = val;
+			else if (key == "Test") {
+				if (!LMSSigVerDispatch(r)) {
+					std::cout << "FAILED:  " << name << " " << r.name << " " << r.source
+						<< " " << r.comment << " mismatch" << std::endl;
+					return false;
+				}
+				coverage[r.source + " " + r.name + " " + r.result]++;
+				r = LMSSigVerRecord();
+			}
+		}
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " " << r.name << " " << r.comment
+			<< " - " << e.what() << std::endl;
+		return false;
+	}
+
+	// Guard against a truncated or partially converted vector file. The counts
+	// are pinned deliberately: adding vectors should mean updating them here too.
+	static const char* const heights[] = { "H5", "H10", "H15", "H20", "H25" };
+	static const char* const widths[] = { "W1", "W2", "W4", "W8" };
+	static const struct { const char* id; unsigned int count; } rfc[] = {
+		{ "RFC 9858 LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8 pass", 1 },
+		{ "RFC 9858 LMS-SHA256-M24-H20/LMOTS-SHA256-N24-W4 pass", 1 }
+	};
+
+	unsigned int total = 0;
+	for (size_t i = 0; i < COUNTOF(heights); i++) {
+		for (size_t j = 0; j < COUNTOF(widths); j++) {
+			const std::string id = std::string("NIST ACVP LMS-sigVer LMS-SHA256-M24-") + heights[i]
+				+ "/LMOTS-SHA256-N24-" + widths[j];
+			if (coverage[id + " pass"] != 1 || coverage[id + " fail"] != 3) {
+				std::cout << "FAILED:  " << name << " " << id << " coverage ("
+					<< coverage[id + " pass"] << " valid, " << coverage[id + " fail"]
+					<< " invalid; expected 1 and 3)" << std::endl;
+				return false;
+			}
+			total += 4;
+		}
+	}
+	for (size_t i = 0; i < COUNTOF(rfc); i++) {
+		if (coverage[rfc[i].id] != rfc[i].count) {
+			std::cout << "FAILED:  " << name << " " << rfc[i].id << " coverage ("
+				<< coverage[rfc[i].id] << " vectors; expected " << rfc[i].count << ")" << std::endl;
+			return false;
+		}
+	}
+	// Nothing in the file beyond the pinned set.
+	if (coverage.size() != 2 * COUNTOF(heights) * COUNTOF(widths) + COUNTOF(rfc)) {
+		std::cout << "FAILED:  " << name << " unexpected records in the vector file" << std::endl;
+		return false;
+	}
+
+	std::cout << "passed:  " << name << " NIST ACVP (" << total << " vectors, "
+		<< COUNTOF(heights) * COUNTOF(widths) << " parameter sets)" << std::endl;
+	std::cout << "passed:  " << name << " RFC 9858 Appendix A (" << COUNTOF(rfc) << " vectors)" << std::endl;
+	return true;
+}
+
 template <class LMS_PARAMS, class OTS_PARAMS>
 static bool TestLMSMalformedSignatures(const char* name)
 {
@@ -2505,6 +2652,7 @@ bool ValidateLMS()
 	pass = TestLMSSigVerKAT() && pass;
 	pass = TestLMSSigGenKAT() && pass;
 	pass = TestLMSSigGenVerifyACVP() && pass;
+	pass = TestLMSSigVerVectors() && pass;
 
 	// Functional tests: LMS-SHA256-M32-H5 / LMOTS-SHA256-N32-W8
 	pass = TestStatefulKeyGenFailure<LMSPrivateKey<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> >(

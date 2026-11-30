@@ -317,6 +317,7 @@
     <Text Include="TestVectors\mldsa.txt" />
     <Text Include="TestVectors\slhdsa.txt" />
     <Text Include="TestVectors\xwing.txt" />
+    <Text Include="TestVectors\lms_sigver.txt" />
   </ItemGroup>
   <!-- Test Data -->
   <ItemGroup>
