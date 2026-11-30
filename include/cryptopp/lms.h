@@ -111,6 +111,86 @@ struct LMOTS_SHA256_N32_W8
     static std::string StaticAlgorithmName() { return "LMOTS-SHA256-N32-W8"; }
 };
 
+/// \brief LM-OTS SHA256/N24/W1 parameters
+/// \details Winternitz W=1 with SHA-256 truncated to 24 bytes (SHA-256/192),
+///  4828-byte OTS signatures.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-3">RFC 9858 Section 3</A>
+struct LMOTS_SHA256_N24_W1
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x05);
+    CRYPTOPP_CONSTANT(N = 24);
+    CRYPTOPP_CONSTANT(W = 1);
+    CRYPTOPP_CONSTANT(P = 200);
+    CRYPTOPP_CONSTANT(U = 192);    // ceil(8*N/W) = message coefficients
+    CRYPTOPP_CONSTANT(LS = 8);
+    CRYPTOPP_CONSTANT(SIG_LEN = 4 + 24 + 200 * 24);  // 4828
+    static_assert(SIG_LEN == 4 + EnumToInt(N) + EnumToInt(P) * EnumToInt(N),
+        "LMOTS N24 W1 SIG_LEN mismatch");
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMOTS-SHA256-N24-W1"; }
+};
+
+/// \brief LM-OTS SHA256/N24/W2 parameters
+/// \details Winternitz W=2 with SHA-256 truncated to 24 bytes (SHA-256/192),
+///  2452-byte OTS signatures.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-3">RFC 9858 Section 3</A>
+struct LMOTS_SHA256_N24_W2
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x06);
+    CRYPTOPP_CONSTANT(N = 24);
+    CRYPTOPP_CONSTANT(W = 2);
+    CRYPTOPP_CONSTANT(P = 101);
+    CRYPTOPP_CONSTANT(U = 96);    // ceil(8*N/W) = message coefficients
+    CRYPTOPP_CONSTANT(LS = 6);
+    CRYPTOPP_CONSTANT(SIG_LEN = 4 + 24 + 101 * 24);  // 2452
+    static_assert(SIG_LEN == 4 + EnumToInt(N) + EnumToInt(P) * EnumToInt(N),
+        "LMOTS N24 W2 SIG_LEN mismatch");
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMOTS-SHA256-N24-W2"; }
+};
+
+/// \brief LM-OTS SHA256/N24/W4 parameters
+/// \details Winternitz W=4 with SHA-256 truncated to 24 bytes (SHA-256/192),
+///  1252-byte OTS signatures.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-3">RFC 9858 Section 3</A>
+struct LMOTS_SHA256_N24_W4
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x07);
+    CRYPTOPP_CONSTANT(N = 24);
+    CRYPTOPP_CONSTANT(W = 4);
+    CRYPTOPP_CONSTANT(P = 51);
+    CRYPTOPP_CONSTANT(U = 48);    // ceil(8*N/W) = message coefficients
+    CRYPTOPP_CONSTANT(LS = 4);
+    CRYPTOPP_CONSTANT(SIG_LEN = 4 + 24 + 51 * 24);  // 1252
+    static_assert(SIG_LEN == 4 + EnumToInt(N) + EnumToInt(P) * EnumToInt(N),
+        "LMOTS N24 W4 SIG_LEN mismatch");
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMOTS-SHA256-N24-W4"; }
+};
+
+/// \brief LM-OTS SHA256/N24/W8 parameters
+/// \details Winternitz W=8 with SHA-256 truncated to 24 bytes (SHA-256/192),
+///  652-byte OTS signatures.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-3">RFC 9858 Section 3</A>
+struct LMOTS_SHA256_N24_W8
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x08);
+    CRYPTOPP_CONSTANT(N = 24);
+    CRYPTOPP_CONSTANT(W = 8);
+    CRYPTOPP_CONSTANT(P = 26);
+    CRYPTOPP_CONSTANT(U = 24);    // ceil(8*N/W) = message coefficients
+    CRYPTOPP_CONSTANT(LS = 0);
+    CRYPTOPP_CONSTANT(SIG_LEN = 4 + 24 + 26 * 24);  // 652
+    static_assert(SIG_LEN == 4 + EnumToInt(N) + EnumToInt(P) * EnumToInt(N),
+        "LMOTS N24 W8 SIG_LEN mismatch");
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMOTS-SHA256-N24-W8"; }
+};
+
 // ******************** LMS Parameter Sets ************************* //
 
 /// \brief LMS SHA256/M32/H5 parameters (32 signatures)
@@ -123,6 +203,7 @@ struct LMS_SHA256_M32_H5
     CRYPTOPP_CONSTANT(M = 32);
     CRYPTOPP_CONSTANT(H = 5);
     CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 5);  // 32
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 1);
 
     /// \brief Algorithm name
     static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H5"; }
@@ -138,9 +219,90 @@ struct LMS_SHA256_M32_H10
     CRYPTOPP_CONSTANT(M = 32);
     CRYPTOPP_CONSTANT(H = 10);
     CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 10);  // 1024
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 1);
 
     /// \brief Algorithm name
     static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H10"; }
+};
+
+/// \brief LMS SHA256/M24/H5 parameters, verification only
+/// \details Tree height 5 with SHA-256 truncated to 24 bytes (SHA-256/192).
+///  Signing and key generation are not implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
+struct LMS_SHA256_M24_H5
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x0a);
+    CRYPTOPP_CONSTANT(M = 24);
+    CRYPTOPP_CONSTANT(H = 5);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 5);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H5"; }
+};
+
+/// \brief LMS SHA256/M24/H10 parameters, verification only
+/// \details Tree height 10 with SHA-256 truncated to 24 bytes (SHA-256/192).
+///  Signing and key generation are not implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
+struct LMS_SHA256_M24_H10
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x0b);
+    CRYPTOPP_CONSTANT(M = 24);
+    CRYPTOPP_CONSTANT(H = 10);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 10);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H10"; }
+};
+
+/// \brief LMS SHA256/M24/H15 parameters, verification only
+/// \details Tree height 15 with SHA-256 truncated to 24 bytes (SHA-256/192).
+///  Signing and key generation are not implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
+struct LMS_SHA256_M24_H15
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x0c);
+    CRYPTOPP_CONSTANT(M = 24);
+    CRYPTOPP_CONSTANT(H = 15);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 15);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H15"; }
+};
+
+/// \brief LMS SHA256/M24/H20 parameters, verification only
+/// \details Tree height 20 with SHA-256 truncated to 24 bytes (SHA-256/192).
+///  Signing and key generation are not implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
+struct LMS_SHA256_M24_H20
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x0d);
+    CRYPTOPP_CONSTANT(M = 24);
+    CRYPTOPP_CONSTANT(H = 20);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 20);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H20"; }
+};
+
+/// \brief LMS SHA256/M24/H25 parameters, verification only
+/// \details Tree height 25 with SHA-256 truncated to 24 bytes (SHA-256/192).
+///  Signing and key generation are not implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
+struct LMS_SHA256_M24_H25
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x0e);
+    CRYPTOPP_CONSTANT(M = 24);
+    CRYPTOPP_CONSTANT(H = 25);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 25);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H25"; }
 };
 
 /// \brief True when an LMS and LM-OTS parameter pair is internally consistent
@@ -298,6 +460,8 @@ struct LMSPrivateKey : public PrivateKey
 {
     static_assert(CompatibleLMSParams<LMS_PARAMS, OTS_PARAMS>::value,
         "LMS M must match LM-OTS N");
+    static_assert(LMS_PARAMS::SIGNING_SUPPORTED,
+        "LMS signing is not implemented for this parameter set");
     CRYPTOPP_CONSTANT(SEED_SIZE = OTS_PARAMS::N);
     CRYPTOPP_CONSTANT(I_SIZE = 16);
 
@@ -466,6 +630,8 @@ struct LMSSigner : public PK_StatefulSigner
 {
     static_assert(CompatibleLMSParams<LMS_PARAMS, OTS_PARAMS>::value,
         "LMS M must match LM-OTS N");
+    static_assert(LMS_PARAMS::SIGNING_SUPPORTED,
+        "LMS signing is not implemented for this parameter set");
     typedef LMS_PARAMS LMSParameters;
     typedef OTS_PARAMS OTSParameters;
     typedef LMSPrivateKey<LMS_PARAMS, OTS_PARAMS> PrivateKeyType;
