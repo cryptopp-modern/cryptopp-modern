@@ -4,6 +4,51 @@ The History file contains the items that comprise the release notes. The
 items in the list below used to be in Readme.txt. Readme.txt now contains the
 last several releases.
 
+2026.12.0 - December 2026
+      - minor release (LMS verification for SHA-256/192, key and signature
+        checks in HSS, LMS, ML-KEM, X-Wing, Ed25519, DSA and ElGamal,
+        build fixes)
+      - rejected HSS public keys whose level count does not match the
+        verifier's parameter set (advisory GHSA-6qf9-4jf4-4hpg)
+        * the verifier did not read the level count in the key; a
+          verifier configured for fewer levels than the key could accept
+          a signer-generated child public key as the signed message
+      - added LMS verification for the 20 SHA-256/192 LMS and LM-OTS
+        parameter pairs of RFC 9858, with NIST ACVP vectors (PR 164)
+        * verification only; signing and key generation for these sets
+          do not compile
+        * a custom LMS parameter struct used with LMSSigner or
+          LMSPrivateKey must define SIGNING_SUPPORTED
+      - rejected LMS public keys whose LMS or LM-OTS typecode does not
+        match the verifier's parameter set (PR 162)
+      - ran the FIPS 203 Section 7.3 hash check when importing an ML-KEM
+        decapsulation key (PR 161) and the Section 7.2 modulus check when
+        importing an encapsulation key (PR 163)
+        * ML-KEM and X-Wing Decapsulate throw InvalidArgument when no
+          private key has been set
+      - computed X25519 unconditionally in X-Wing decapsulation, so a
+        small-order share contributes 32 zero bytes to the combiner
+        (PR 157); zero-initialised default-constructed X-Wing key objects
+        (PR 160)
+        * the combiner previously hashed uninitialised bytes for a
+          small-order share
+      - rejected small-order public keys in the Ed25519 verifier (PR 151)
+        and required 64-byte signatures (PR 158)
+      - returned 0 from DSAConvertSignatureFormat without writing when the
+        input is malformed or the output does not fit (PR 159)
+      - rejected ElGamal messages longer than FixedMaxPlaintextLength
+        (PR 152, advisory GHSA-9h6m-rc67-h3j9)
+        * an oversized message could produce a ciphertext that does not
+          decrypt, or cause an out-of-bounds write
+      - bounded BLAKE2 digest sizes before the conversion to int (PR 148)
+      - fixed the XLC -O2 workaround in CMake (PR 156) and declared CMake
+        3.25 in CMakePresets.json (PR 153)
+      - removed GNUmakefile-cross, TestScripts/configure.sh and the
+        Android, iOS and setenv scripts, which were never ported to the
+        current source layout (PR 154)
+      - ran the HSS and ML-DSA allocation recovery tests under GCC LTO,
+        where both could be reported as skipped (PR 146)
+
 2026.11.1 - November 2026
       - patch release (BLAKE2 argument validation, SLH-DSA stack wipes,
         link-time optimisation, build fixes)

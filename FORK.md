@@ -26,6 +26,14 @@
 
 ### cryptopp-modern Releases
 
+**2026.12.0** (December 2026) - LMS SHA-256/192 Verification, Key and Signature Checks (Minor)
+- Rejected HSS public keys whose level count does not match the verifier's parameter set (GHSA-6qf9-4jf4-4hpg)
+- Added verification for all 20 SHA-256/192 LMS and LM-OTS parameter pairs (#164); rejected LMS public keys whose typecodes do not match the verifier's parameter set (#162)
+- Ran the FIPS 203 hash check when importing an ML-KEM decapsulation key (#161) and the modulus check when importing an encapsulation key (#163)
+- Computed X25519 unconditionally in X-Wing decapsulation, where a small-order share previously left uninitialised bytes in the combiner input (#157), and zero-initialised X-Wing key objects (#160)
+- Rejected small-order public keys in the Ed25519 verifier (#151) and required 64-byte signatures (#158); rejected malformed input and short output buffers in `DSAConvertSignatureFormat` (#159); rejected oversized ElGamal messages, which could cause an out-of-bounds write (#152, GHSA-9h6m-rc67-h3j9)
+- Removed the unported cross-build scripts (#154); fixed the XLC `-O2` workaround in CMake (#156)
+
 **2026.11.1** (November 2026) - BLAKE2 Argument Validation, SLH-DSA Stack Wipes, Link-Time Optimisation (Patch)
 - Validated BLAKE2b and BLAKE2s digest size at run time through every constructor and `SetKey`, and key length through the keyed constructors; release builds accepted an over-length key or an over-maximum digest size (GHSA-796q-fcgc-jpr9)
 - Wiped SLH-DSA stack secrets on every exit, including exceptions (#133)
@@ -223,10 +231,10 @@ This is a maintained fork to:
 
 ### cryptopp-modern vs. Upstream Crypto++
 
-| Aspect | Crypto++ 8.9.0 | cryptopp-modern 2026.11.1 |
+| Aspect | Crypto++ 8.9.0 | cryptopp-modern 2026.12.0 |
 |--------|----------------|---------------------------|
-| **Last Release** | October 1, 2023 | November 2026 |
-| **Versioning** | Semantic (8.9.0) | Calendar (2026.11.1) |
+| **Last Release** | October 1, 2023 | December 2026 |
+| **Versioning** | Semantic (8.9.0) | Calendar (2026.12.0) |
 | **BLAKE3** | ❌ | ✅ with AVX-512 (over 4000 MiB/s) |
 | **Argon2** | ❌ | ✅ RFC 9106 |
 | **XAES-256-GCM** | ❌ | ✅ C2SP spec |
@@ -260,6 +268,6 @@ This is a maintained fork to:
 
 ---
 
-**Last Updated:** 2026-11-07
+**Last Updated:** 2026-12-01
 **Fork Point:** Crypto++ 8.9.0 (commit 60f81a77)
-**Current Version:** 2026.11.1
+**Current Version:** 2026.12.0

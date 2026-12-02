@@ -1,6 +1,6 @@
 # cryptopp-modern Development Roadmap
 
-**Current Version:** 2026.11.1
+**Current Version:** 2026.12.0
 
 ---
 
@@ -146,6 +146,7 @@
 - ✅ **LMS/HSS (SP 800-208)** - Stateful Hash-Based Signatures
   - LMS single-tree (H5, H10 parameter sets with SHA-256; LM-OTS W=1, W=2, W=4, W=8)
   - HSS hierarchical (uniform L=1 to L=4 sets, plus mixed per-level parameter support)
+  - LMS verification for the SHA-256/192 parameter sets of RFC 9858 (verification only)
   - PK_StatefulSigner framework (explicit stateful signing API)
   - SignerStateStore backend contract with FileStateStore reference implementation
   - RFC 8554 Appendix F interop verified
@@ -183,6 +184,13 @@ See [FORK.md](FORK.md) for project details and direction.
 ---
 
 ## Version History
+
+### 2026.12.0 (December 2026) - LMS SHA-256/192 Verification, Key and Signature Checks
+- **HSS** - Public keys whose level count does not match the verifier's parameter set rejected (GHSA-6qf9-4jf4-4hpg)
+- **LMS** - Added verification for all 20 SHA-256/192 LMS and LM-OTS parameter pairs (#164); public keys with mismatched typecodes rejected (#162)
+- **ML-KEM and X-Wing** - FIPS 203 key checks on import (#161, #163); X25519 computed unconditionally in X-Wing decapsulation (#157); X-Wing key objects zero-initialised (#160)
+- **Ed25519, DSA and ElGamal** - Small-order public keys rejected by the Ed25519 verifier (#151), 64-byte signatures required (#158); `DSAConvertSignatureFormat` returns 0 without writing on malformed input or a short buffer (#159); oversized ElGamal messages rejected (#152, GHSA-9h6m-rc67-h3j9)
+- **Builds** - Unported cross-build scripts removed (#154); XLC `-O2` workaround fixed in CMake (#156)
 
 ### 2026.11.1 (November 2026) - BLAKE2 Argument Validation, SLH-DSA Stack Wipes, Link-Time Optimisation
 - **BLAKE2** - Digest size validated at run time through every constructor and `SetKey`, and key length through the keyed constructors; release builds accepted an over-length key or an over-maximum digest size (GHSA-796q-fcgc-jpr9)
