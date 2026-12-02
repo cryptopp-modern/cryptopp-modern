@@ -2,7 +2,7 @@
 
 **A maintained, modernized fork of Crypto++ with new algorithms and security improvements**
 
-[![Version](https://img.shields.io/badge/version-2026.11.1-blue.svg)](https://github.com/cryptopp-modern/cryptopp-modern/releases)
+[![Version](https://img.shields.io/badge/version-2026.12.0-blue.svg)](https://github.com/cryptopp-modern/cryptopp-modern/releases)
 [![License](https://img.shields.io/badge/license-Boost-green.svg)](LICENSE)
 
 ---
@@ -24,7 +24,16 @@
 ---
 
 
-## What's New in 2026.11.1
+## What's New in 2026.12.0
+
+- **HSS** - `HSSVerifier` now rejects a public key whose level count differs from the verifier's configured level count (GHSA-6qf9-4jf4-4hpg).
+- **LMS** - Added verification for all 20 SHA-256/192 LMS and LM-OTS parameter pairs of RFC 9858, checked against NIST ACVP vectors (#164). The verifier rejects a public key whose typecodes do not match its parameter set (#162).
+- **ML-KEM** - Key import runs the FIPS 203 checks: the hash check for decapsulation keys (#161) and the modulus check for encapsulation keys (#163).
+- **X-Wing** - Decapsulation computes X25519 unconditionally, so a small-order share no longer leaves uninitialised bytes in the combiner input (#157); default-constructed key objects are zeroed (#160).
+- **Ed25519, DSA and ElGamal** - The Ed25519 verifier rejects small-order public keys (#151) and requires 64-byte signatures (#158); `DSAConvertSignatureFormat` returns `0` without writing on malformed input or a short buffer (#159); ElGamal encryption throws for an oversized message, which could previously cause an out-of-bounds write (#152, GHSA-9h6m-rc67-h3j9).
+- **Builds** - The unported cross-build scripts are removed; Android builds use the CMake presets (#154). The XLC `-O2` workaround in CMake is fixed (#156).
+
+### Previously in 2026.11.1
 
 - **BLAKE2** - The BLAKE2b and BLAKE2s constructors and `SetKey` now validate digest size at run time, and the keyed constructors validate key length; release builds previously accepted an over-length key or an over-maximum digest size (GHSA-796q-fcgc-jpr9).
 - **SLH-DSA** - Stack secrets are wiped on every exit, including exceptions (#133).
@@ -41,14 +50,6 @@
 - **Argon2** - Unknown variants and input lengths exceeding the RFC 9106 limits are rejected, and temporary blocks are wiped (#126).
 - **ML-DSA** - Key generation, signing and verification are checked against NIST ACVP vectors in the validation suite (#127).
 - **Builds** - 32-bit x86 builds with GCC link-time optimisation link again (#131); `msvc-debug` and `msvc-release` are build and test presets on the `msvc` configure preset (#130); the Visual Studio projects keep compiler options inherited from property sheets (#117); `SafeConvert` no longer triggers a Clang mixed-sign warning (#120).
-
-### Previously in 2026.10.0
-
-- **Argon2i and Argon2id corrected** - The first segment read the address block from index 0 instead of 2, producing non-standard hashes for affected parameter sets since 2025.11.0; Argon2d is unaffected. `ARGON2I_LEGACY` and `ARGON2ID_LEGACY` reproduce the previous output for migration, and the reference vectors run in the default test suites (#114, #115).
-- **Ed25519 small-order keys** - Reject all small-order public keys during validation, fixing an incomplete check from 2026.5.2. Signature verification and X25519 are unchanged (#112).
-- **ML-DSA and ML-KEM stack wipes** - Secret stack buffers are wiped on normal exits and exceptions, and additional sensitive intermediates are cleared (#113).
-- **ML-DSA key state** - Failed key generation or private-key import leaves the previous key unchanged, or a fresh key unset (#110).
-- **Build fixes** - LM-OTS hash length bounded before sizing buffers, fixing GCC `-Wstringop-overflow` on ARM-32 (#106); the Apple machine-info helper is compiled only on PowerPC (#107).
 
 ---
 

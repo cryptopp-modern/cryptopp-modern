@@ -3,7 +3,7 @@
 ## Supported Versions
 
 Currently supported:
-- 2026.11.1 (current release)
+- 2026.12.0 (current release)
 
 Older releases are not actively supported. Users on earlier versions should upgrade to receive security fixes. We incorporate critical security fixes from upstream Crypto++ and monitor for security issues in the cryptographic algorithms we implement.
 
@@ -21,8 +21,8 @@ Check the fingerprint, import the key, then verify the archive:
 ```sh
 gpg --show-keys --with-fingerprint KEYS
 gpg --import KEYS
-gpg --verify cryptopp-modern-2026.11.1.zip.sig cryptopp-modern-2026.11.1.zip
-gpg --verify cryptopp-modern-2026.11.1.tar.gz.sig cryptopp-modern-2026.11.1.tar.gz
+gpg --verify cryptopp-modern-2026.12.0.zip.sig cryptopp-modern-2026.12.0.zip
+gpg --verify cryptopp-modern-2026.12.0.tar.gz.sig cryptopp-modern-2026.12.0.tar.gz
 ```
 
 Make sure the fingerprint matches the value above before trusting the archive.
@@ -39,6 +39,30 @@ If we receive a report of a security-related bug then we will:
 We will publish details after a fix is available.
 
 ## Security Advisories
+
+### HSS public key level count (fixed in 2026.12.0)
+
+`HSSVerifier` did not compare the level count in an HSS public key with the verifier's configured level count. In the tested case, a verifier configured for fewer levels than the key declared accepted a signer-generated child public key as the signed message.
+
+**Severity:** Low. The tested case needs an application that verifies with a parameter set that has fewer levels than the key. No way to have a message of the attacker's choosing accepted was found.
+
+**Affected versions:** 2026.6.0 through 2026.11.1. Fork-local; upstream Crypto++ does not include LMS or HSS.
+
+**Fix:** Compare the level count in the public key with the verifier's parameter set before reading the signature.
+
+**Advisory:** GHSA-6qf9-4jf4-4hpg.
+
+### ElGamal message length (fixed in 2026.12.0)
+
+ElGamal encryption did not check the message length. A message longer than `FixedMaxPlaintextLength()` could produce a ciphertext that does not decrypt, or cause a heap-buffer overflow.
+
+**Severity:** CVSS 3.1 7.5 High. Availability impact; no confidentiality or integrity impact demonstrated. Reachable only where an application encrypts with ElGamal and passes a message whose length it does not bound.
+
+**Affected versions:** 2025.11.0 through 2026.11.1. The same code is present in upstream Crypto++.
+
+**Fix:** Throw `InvalidArgument` for a message longer than `FixedMaxPlaintextLength()`.
+
+**Advisory:** GHSA-9h6m-rc67-h3j9.
 
 ### BLAKE2 argument validation (fixed in 2026.11.1)
 
