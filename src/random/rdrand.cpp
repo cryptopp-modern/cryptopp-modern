@@ -122,7 +122,7 @@ void RDRAND::GenerateBlock(byte *output, size_t size)
         RDRAND64(output+i*8);
 
     output += i*8;
-    size -= i*8;
+    size %= 8;
 
     if (size)
     {
@@ -136,7 +136,7 @@ void RDRAND::GenerateBlock(byte *output, size_t size)
         RDRAND32(output+i*4);
 
     output += i*4;
-    size -= i*4;
+    size %= 4;
 
     if (size)
     {
@@ -231,7 +231,7 @@ void RDSEED::GenerateBlock(byte *output, size_t size)
         RDSEED64(output+i*8);
 
     output += i*8;
-    size -= i*8;
+    size %= 8;
 
     if (size)
     {
@@ -245,7 +245,7 @@ void RDSEED::GenerateBlock(byte *output, size_t size)
         RDSEED32(output+i*4);
 
     output += i*4;
-    size -= i*4;
+    size %= 4;
 
     if (size)
     {
