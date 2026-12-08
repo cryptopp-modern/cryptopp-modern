@@ -225,6 +225,54 @@ struct LMS_SHA256_M32_H10
     static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H10"; }
 };
 
+/// \brief LMS SHA256/M32/H15 parameters, verification only
+/// \details Tree height 15 with SHA-256. Signing and key generation are not
+///  implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc8554#section-5">RFC 8554 Section 5</A>
+struct LMS_SHA256_M32_H15
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x07);
+    CRYPTOPP_CONSTANT(M = 32);
+    CRYPTOPP_CONSTANT(H = 15);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 15);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H15"; }
+};
+
+/// \brief LMS SHA256/M32/H20 parameters, verification only
+/// \details Tree height 20 with SHA-256. Signing and key generation are not
+///  implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc8554#section-5">RFC 8554 Section 5</A>
+struct LMS_SHA256_M32_H20
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x08);
+    CRYPTOPP_CONSTANT(M = 32);
+    CRYPTOPP_CONSTANT(H = 20);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 20);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H20"; }
+};
+
+/// \brief LMS SHA256/M32/H25 parameters, verification only
+/// \details Tree height 25 with SHA-256. Signing and key generation are not
+///  implemented for this parameter set.
+/// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc8554#section-5">RFC 8554 Section 5</A>
+struct LMS_SHA256_M32_H25
+{
+    CRYPTOPP_CONSTANT(TYPE_ID = 0x09);
+    CRYPTOPP_CONSTANT(M = 32);
+    CRYPTOPP_CONSTANT(H = 25);
+    CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 25);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+
+    /// \brief Algorithm name
+    static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H25"; }
+};
+
 /// \brief LMS SHA256/M24/H5 parameters, verification only
 /// \details Tree height 5 with SHA-256 truncated to 24 bytes (SHA-256/192).
 ///  Signing and key generation are not implemented for this parameter set.

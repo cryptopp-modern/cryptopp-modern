@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 
 #ifdef _WIN32
@@ -1602,6 +1603,16 @@ static bool LMSSigVerN24(const std::string& ots, const LMSSigVerRecord& r)
 	throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
 }
 
+template <class LMS_PARAMS>
+static bool LMSSigVerN32(const std::string& ots, const LMSSigVerRecord& r)
+{
+	if (ots == "LMOTS-SHA256-N32-W1") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N32_W1>(r);
+	if (ots == "LMOTS-SHA256-N32-W2") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N32_W2>(r);
+	if (ots == "LMOTS-SHA256-N32-W4") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N32_W4>(r);
+	if (ots == "LMOTS-SHA256-N32-W8") return LMSSigVerVector<LMS_PARAMS, LMOTS_SHA256_N32_W8>(r);
+	throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
+}
+
 static bool LMSSigVerDispatch(const LMSSigVerRecord& r)
 {
 	const std::string::size_type slash = r.name.find('/');
@@ -1614,11 +1625,17 @@ static bool LMSSigVerDispatch(const LMSSigVerRecord& r)
 	if (lms == "LMS-SHA256-M24-H15") return LMSSigVerN24<LMS_SHA256_M24_H15>(ots, r);
 	if (lms == "LMS-SHA256-M24-H20") return LMSSigVerN24<LMS_SHA256_M24_H20>(ots, r);
 	if (lms == "LMS-SHA256-M24-H25") return LMSSigVerN24<LMS_SHA256_M24_H25>(ots, r);
+	if (lms == "LMS-SHA256-M32-H5")  return LMSSigVerN32<LMS_SHA256_M32_H5>(ots, r);
+	if (lms == "LMS-SHA256-M32-H10") return LMSSigVerN32<LMS_SHA256_M32_H10>(ots, r);
+	if (lms == "LMS-SHA256-M32-H15") return LMSSigVerN32<LMS_SHA256_M32_H15>(ots, r);
+	if (lms == "LMS-SHA256-M32-H20") return LMSSigVerN32<LMS_SHA256_M32_H20>(ots, r);
+	if (lms == "LMS-SHA256-M32-H25") return LMSSigVerN32<LMS_SHA256_M32_H25>(ots, r);
 	throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
 }
 
-// Verification vectors for the parameter sets the library cannot sign with.
-// The NIST groups each hold one valid signature and three altered ones.
+// Verification vectors for every SHA-256 parameter set, including those the
+// library cannot sign with. The NIST groups each hold one valid signature and
+// three altered ones.
 static bool TestLMSSigVerVectors()
 {
 	const char* name = "LMS sigVer vectors";
@@ -1632,6 +1649,7 @@ static bool TestLMSSigVerVectors()
 	std::string line;
 	LMSSigVerRecord r;
 	std::map<std::string, unsigned int> coverage;
+	std::set<std::string> ids;
 
 	try {
 		while (std::getline(file, line)) {
@@ -1661,6 +1679,12 @@ static bool TestLMSSigVerVectors()
 						<< " " << r.comment << " mismatch" << std::endl;
 					return false;
 				}
+				// A NIST comment is "tgId=N tcId=N (reason)"; the reason is not part of the ID.
+				if (!ids.insert(r.source + " " + r.comment.substr(0, r.comment.find(" ("))).second) {
+					std::cout << "FAILED:  " << name << " " << r.source << " " << r.comment
+						<< " appears more than once" << std::endl;
+					return false;
+				}
 				coverage[r.source + " " + r.name + " " + r.result]++;
 				r = LMSSigVerRecord();
 			}
@@ -1674,6 +1698,10 @@ static bool TestLMSSigVerVectors()
 
 	// Guard against a truncated or partially converted vector file. The counts
 	// are pinned deliberately: adding vectors should mean updating them here too.
+	static const struct { const char* lms; const char* ots; } families[] = {
+		{ "LMS-SHA256-M24-", "/LMOTS-SHA256-N24-" },
+		{ "LMS-SHA256-M32-", "/LMOTS-SHA256-N32-" }
+	};
 	static const char* const heights[] = { "H5", "H10", "H15", "H20", "H25" };
 	static const char* const widths[] = { "W1", "W2", "W4", "W8" };
 	static const struct { const char* id; unsigned int count; } rfc[] = {
@@ -1681,18 +1709,21 @@ static bool TestLMSSigVerVectors()
 		{ "RFC 9858 LMS-SHA256-M24-H20/LMOTS-SHA256-N24-W4 pass", 1 }
 	};
 
+	const size_t sets = COUNTOF(families) * COUNTOF(heights) * COUNTOF(widths);
 	unsigned int total = 0;
-	for (size_t i = 0; i < COUNTOF(heights); i++) {
-		for (size_t j = 0; j < COUNTOF(widths); j++) {
-			const std::string id = std::string("NIST ACVP LMS-sigVer LMS-SHA256-M24-") + heights[i]
-				+ "/LMOTS-SHA256-N24-" + widths[j];
-			if (coverage[id + " pass"] != 1 || coverage[id + " fail"] != 3) {
-				std::cout << "FAILED:  " << name << " " << id << " coverage ("
-					<< coverage[id + " pass"] << " valid, " << coverage[id + " fail"]
-					<< " invalid; expected 1 and 3)" << std::endl;
-				return false;
+	for (size_t f = 0; f < COUNTOF(families); f++) {
+		for (size_t i = 0; i < COUNTOF(heights); i++) {
+			for (size_t j = 0; j < COUNTOF(widths); j++) {
+				const std::string id = std::string("NIST ACVP LMS-sigVer ") + families[f].lms + heights[i]
+					+ families[f].ots + widths[j];
+				if (coverage[id + " pass"] != 1 || coverage[id + " fail"] != 3) {
+					std::cout << "FAILED:  " << name << " " << id << " coverage ("
+						<< coverage[id + " pass"] << " valid, " << coverage[id + " fail"]
+						<< " invalid; expected 1 and 3)" << std::endl;
+					return false;
+				}
+				total += 4;
 			}
-			total += 4;
 		}
 	}
 	for (size_t i = 0; i < COUNTOF(rfc); i++) {
@@ -1703,13 +1734,13 @@ static bool TestLMSSigVerVectors()
 		}
 	}
 	// Nothing in the file beyond the pinned set.
-	if (coverage.size() != 2 * COUNTOF(heights) * COUNTOF(widths) + COUNTOF(rfc)) {
+	if (coverage.size() != 2 * sets + COUNTOF(rfc)) {
 		std::cout << "FAILED:  " << name << " unexpected records in the vector file" << std::endl;
 		return false;
 	}
 
 	std::cout << "passed:  " << name << " NIST ACVP (" << total << " vectors, "
-		<< COUNTOF(heights) * COUNTOF(widths) << " parameter sets)" << std::endl;
+		<< sets << " parameter sets)" << std::endl;
 	std::cout << "passed:  " << name << " RFC 9858 Appendix A (" << COUNTOF(rfc) << " vectors)" << std::endl;
 	return true;
 }
