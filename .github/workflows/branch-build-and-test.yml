@@ -505,6 +505,20 @@ jobs:
         test "$MK_SONAME" = "libcryptopp.so.$ABI" \
           || { echo "ERROR: GNUmakefile SONAME $MK_SONAME != libcryptopp.so.$ABI"; exit 1; }
 
+    - name: GNUmakefile pkg-config version parity
+      run: |
+        # Both build systems write libcryptopp.pc; the versions must agree.
+        PC=$(find "${{ github.workspace }}/build/shared-install" -name libcryptopp.pc | head -1)
+        CM_VER=$(sed -n 's/^Version: //p' "$PC")
+        # A file left by an older checkout must be regenerated.
+        printf 'Version: 8.9\n' > libcryptopp.pc
+        touch -d '2020-01-01' libcryptopp.pc
+        make libcryptopp.pc
+        MK_VER=$(sed -n 's/^Version: //p' libcryptopp.pc)
+        echo "GNUmakefile Version=$MK_VER  CMake Version=$CM_VER"
+        test -n "$CM_VER" && test "$MK_VER" = "$CM_VER" \
+          || { echo "ERROR: GNUmakefile libcryptopp.pc Version $MK_VER != CMake $CM_VER"; exit 1; }
+
   cmake-dual:
     name: CMake Dual Shared and Static Test
     runs-on: ubuntu-24.04

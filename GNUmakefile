@@ -1576,18 +1576,18 @@ dlltest.exe: cryptopp.dll $(DLLTESTOBJS)
 # Some users already have a libcryptopp.pc. We install it if the file
 # is present. If you want one, then issue 'make libcryptopp.pc'. Be sure
 # to use/verify PREFIX and LIBDIR below after writing the file.
-cryptopp.pc libcryptopp.pc:
-	@echo '# Crypto++ package configuration file' > libcryptopp.pc
+cryptopp.pc libcryptopp.pc: GNUmakefile include/cryptopp/config_ver.h
+	@echo '# cryptopp-modern package configuration file' > libcryptopp.pc
 	@echo '' >> libcryptopp.pc
 	@echo 'prefix=$(PC_PREFIX)' >> libcryptopp.pc
 	@echo 'libdir=$(PC_LIBDIR)' >> libcryptopp.pc
 	@echo 'includedir=$(PC_INCLUDEDIR)' >> libcryptopp.pc
 	@echo 'datadir=$(PC_DATADIR)' >> libcryptopp.pc
 	@echo '' >> libcryptopp.pc
-	@echo 'Name: Crypto++' >> libcryptopp.pc
-	@echo 'Description: Crypto++ cryptographic library' >> libcryptopp.pc
-	@echo 'Version: 8.9' >> libcryptopp.pc
-	@echo 'URL: https://cryptopp.com/' >> libcryptopp.pc
+	@echo 'Name: cryptopp-modern' >> libcryptopp.pc
+	@echo 'Description: Modern C++ cryptography library - fork of Crypto++' >> libcryptopp.pc
+	@echo 'Version: $(LIB_MAJOR).$(LIB_MINOR).$(LIB_PATCH)' >> libcryptopp.pc
+	@echo 'URL: https://github.com/cryptopp-modern/cryptopp-modern' >> libcryptopp.pc
 	@echo '' >> libcryptopp.pc
 	@echo 'Cflags: -I$${includedir}' >> libcryptopp.pc
 	@echo 'Libs: -L$${libdir} -lcryptopp' >> libcryptopp.pc
