@@ -1763,9 +1763,67 @@ if(CRYPTOPP_INSTALL)
         )
     endforeach()
 
-    # Header files
+    # Header files. CRYPTOPP_DISABLE_ASM changes the layout of public types, so
+    # the installed config_asm.h defines it for a build without ASM.
+    set(cryptopp_install_headers ${cryptopp_HEADERS})
+    set(config_asm_source "${cryptopp_SOURCE_DIR}/include/cryptopp/config_asm.h")
+    set(config_asm_install "${config_asm_source}")
+    if(NOT has_disable_asm EQUAL -1)
+        set(config_asm_install "${CMAKE_CURRENT_BINARY_DIR}/installed/config_asm.h")
+        set(config_asm_anchor "// #define CRYPTOPP_DISABLE_ASM 1")
+
+        file(READ "${config_asm_source}" config_asm_content)
+        string(FIND "${config_asm_content}" "${config_asm_anchor}" config_asm_first)
+        string(FIND "${config_asm_content}" "${config_asm_anchor}" config_asm_last REVERSE)
+        if(config_asm_first EQUAL -1 OR NOT config_asm_first EQUAL config_asm_last)
+            message(FATAL_ERROR "Expected one '${config_asm_anchor}' line in ${config_asm_source}")
+        endif()
+        string(REPLACE "${config_asm_anchor}"
+            "#ifndef CRYPTOPP_DISABLE_ASM\n# define CRYPTOPP_DISABLE_ASM 1\n#endif"
+            config_asm_content "${config_asm_content}")
+        set(config_asm_existing "")
+        if(EXISTS "${config_asm_install}")
+            file(READ "${config_asm_install}" config_asm_existing)
+        endif()
+        if(NOT config_asm_existing STREQUAL config_asm_content)
+            file(WRITE "${config_asm_install}" "${config_asm_content}")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${config_asm_source}")
+
+        list(LENGTH cryptopp_install_headers headers_before)
+        list(REMOVE_ITEM cryptopp_install_headers "${config_asm_source}")
+        list(LENGTH cryptopp_install_headers headers_after)
+        math(EXPR headers_removed "${headers_before} - ${headers_after}")
+        if(NOT headers_removed EQUAL 1)
+            message(FATAL_ERROR "Expected ${config_asm_source} once in the header list")
+        endif()
+        list(APPEND cryptopp_install_headers "${config_asm_install}")
+    endif()
+
+    # install(FILES) keeps an installed file whose timestamp matches the new
+    # one. Remove an installed config_asm.h with other contents first, so a
+    # prefix that held the other variant does not keep its header.
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+        set(config_asm_destination "\$ENV{DESTDIR}${CMAKE_INSTALL_INCLUDEDIR}")
+    else()
+        set(config_asm_destination "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
+    string(APPEND config_asm_destination "/${CRYPTOPP_INCLUDE_PREFIX}/config_asm.h")
+    install(CODE "
+        if(EXISTS \"${config_asm_destination}\")
+            file(READ \"${config_asm_install}\" config_asm_new)
+            file(READ \"${config_asm_destination}\" config_asm_old)
+            if(NOT config_asm_new STREQUAL config_asm_old)
+                file(REMOVE \"${config_asm_destination}\")
+                if(EXISTS \"${config_asm_destination}\")
+                    message(FATAL_ERROR \"Cannot replace ${config_asm_destination}\")
+                endif()
+            endif()
+        endif()"
+        COMPONENT ${dev}
+    )
     install(
-        FILES ${cryptopp_HEADERS}
+        FILES ${cryptopp_install_headers}
         COMPONENT ${dev}
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/${CRYPTOPP_INCLUDE_PREFIX}"
     )

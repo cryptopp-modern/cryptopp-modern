@@ -303,6 +303,34 @@ jobs:
     - name: Run test vectors
       run: ./build/no-asm/cryptest.exe tv all
 
+    - name: Check a program built from the installed headers matches the library
+      run: |
+        PREFIX="$RUNNER_TEMP/no-asm-install"
+        cmake --install build/no-asm --prefix "$PREFIX"
+        cat > "$RUNNER_TEMP/no-asm-consumer.cpp" <<'EOF'
+        #include <cryptopp/sha.h>
+        #include <cstring>
+        #ifndef CRYPTOPP_DISABLE_ASM
+        # error "installed headers do not record CRYPTOPP_DISABLE_ASM"
+        #endif
+        #if CRYPTOPP_BOOL_ALIGN16
+        # error "installed headers do not match a library built without ASM"
+        #endif
+        int main() {
+            // SHA-256("abc"), FIPS 180-4
+            static const CryptoPP::byte expected[CryptoPP::SHA256::DIGESTSIZE] = {
+                0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,
+                0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
+            CryptoPP::byte digest[CryptoPP::SHA256::DIGESTSIZE];
+            CryptoPP::SHA256().CalculateDigest(digest, reinterpret_cast<const CryptoPP::byte*>("abc"), 3);
+            return std::memcmp(digest, expected, sizeof(expected)) == 0 ? 0 : 1;
+        }
+        EOF
+        # Direct link with no definitions on the command line.
+        LIB="$(find "$PREFIX" -name libcryptopp.a)"
+        g++ -std=c++11 -I"$PREFIX/include" "$RUNNER_TEMP/no-asm-consumer.cpp" "$LIB" -pthread -o "$RUNNER_TEMP/no-asm-consumer"
+        "$RUNNER_TEMP/no-asm-consumer"
+
   cmake-install:
     name: CMake Install Test
     runs-on: ubuntu-24.04

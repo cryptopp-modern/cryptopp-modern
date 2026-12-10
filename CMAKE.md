@@ -125,6 +125,8 @@ The `msvc-debug` and `msvc-release` configure presets have been removed; use `cm
 | `CRYPTOPP_DISABLE_AVX` | `OFF` | Disable AVX instructions |
 | `CRYPTOPP_DISABLE_AVX2` | `OFF` | Disable AVX2 instructions |
 
+A build with `CRYPTOPP_DISABLE_ASM` installs a `config_asm.h` that defines it, so programs that use pkg-config or link the library directly are compiled with the same setting as the library. When the static and shared libraries are installed into one prefix from two builds, give both builds the same setting.
+
 ### ARM Options
 
 | Option | Default | Description |
