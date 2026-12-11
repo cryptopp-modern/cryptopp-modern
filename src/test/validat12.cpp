@@ -20,6 +20,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 # ifndef WIN32_LEAN_AND_MEAN
@@ -958,7 +959,7 @@ static bool TestLMSSpkiDecodeState(const char* name)
 }
 
 template <class LMS_PARAMS, class OTS_PARAMS>
-static bool TestLMSSpkiEncodeOne(const char* name, const char* rawKeyHex)
+static bool TestLMSSpkiEncodeOne(const char* name, const char* headerHex, const char* rawKeyHex)
 {
 	try {
 		typedef LMSPublicKey<LMS_PARAMS, OTS_PARAMS> PubKeyType;
@@ -971,10 +972,10 @@ static bool TestLMSSpkiEncodeOne(const char* name, const char* rawKeyHex)
 		}
 
 		// Expected DER derived from the RFC 9802 layout, not captured from
-		// the encoder. The fixed header assumes the 56-byte M32 raw key.
+		// the encoder. The header carries the two lengths that depend on the
+		// size of the raw key.
 		std::string golden;
-		StringSource("304E300D060B2A864886F70D0109100311033D0000000001", true,
-			new HexDecoder(new StringSink(golden)));
+		StringSource(headerHex, true, new HexDecoder(new StringSink(golden)));
 		golden += rawKey;
 
 		PubKeyType key;
@@ -1053,18 +1054,27 @@ static bool TestLMSSpkiEncodeOne(const char* name, const char* rawKeyHex)
 static bool TestLMSSpkiEncode()
 {
 	// Same fixed keys as the dual-form decode fixtures: seed 00..1F,
-	// identifier 20..2F
+	// identifier 20..2F. The header for a 56-byte key.
+	const char* m32Header = "304E300D060B2A864886F70D0109100311033D0000000001";
 	bool pass = true;
 
 	pass = TestLMSSpkiEncodeOne<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8>(
-		"LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W8",
+		"LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W8", m32Header,
 		"0000000500000004202122232425262728292A2B2C2D2E2F"
 		"D424FB3CC1F2DB618CBB3254A2812F2005F8929F49B78FBFDD7E6B68641CCEEB") && pass;
 
 	pass = TestLMSSpkiEncodeOne<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W8>(
-		"LMS-SHA256-M32-H10/LMOTS-SHA256-N32-W8",
+		"LMS-SHA256-M32-H10/LMOTS-SHA256-N32-W8", m32Header,
 		"0000000600000004202122232425262728292A2B2C2D2E2F"
 		"87E7BA11006DF29E44F8D303B2EB3A9EB2A9CDC96ACE306AC6DE8F12210E0A8F") && pass;
+
+	// The RFC 9858 Appendix A Test Case 1 key, 48 bytes. The outer length
+	// and the BIT STRING length are each 8 less than for a 56-byte key.
+	pass = TestLMSSpkiEncodeOne<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8",
+		"3046300D060B2A864886F70D010910031103350000000001",
+		"0000000A00000008202122232425262728292A2B2C2D2E2F"
+		"2C571450AED99CFB4F4AC285DA14882796618314508B12D2") && pass;
 
 	return pass;
 }
@@ -1633,65 +1643,85 @@ static bool LMSSigVerDispatch(const LMSSigVerRecord& r)
 	throw Exception(Exception::OTHER_ERROR, "LMS sigVer: unknown parameter set " + r.name);
 }
 
-// Verification vectors for every SHA-256 parameter set, including those the
-// library cannot sign with. The NIST groups each hold one valid signature and
-// three altered ones.
-static bool TestLMSSigVerVectors()
+// Reads the records of TestVectors/lms_sigver.txt in file order.
+static bool LMSSigVerLoad(std::vector<LMSSigVerRecord>& records)
 {
-	const char* name = "LMS sigVer vectors";
-
 	std::ifstream file(DataDir("TestVectors/lms_sigver.txt").c_str());
-	if (!file) {
-		std::cout << "FAILED:  " << name << " cannot open TestVectors/lms_sigver.txt" << std::endl;
+	if (!file)
 		return false;
-	}
 
 	std::string line;
 	LMSSigVerRecord r;
+	while (std::getline(file, line)) {
+		if (!line.empty() && line[line.size() - 1] == '\r')
+			line.erase(line.size() - 1);
+		if (line.empty() || line[0] == '#')
+			continue;
+
+		std::string::size_type colon = line.find(':');
+		if (colon == std::string::npos)
+			continue;
+		std::string key = line.substr(0, colon);
+		std::string val = line.substr(colon + 1);
+		while (!val.empty() && val[0] == ' ')
+			val.erase(0, 1);
+
+		if (key == "Name") r.name = val;
+		else if (key == "Source") r.source = val;
+		else if (key == "Comment") r.comment = val;
+		else if (key == "PublicKey") r.pk = val;
+		else if (key == "Message") r.msg = val;
+		else if (key == "Signature") r.sig = val;
+		else if (key == "Result") r.result = val;
+		else if (key == "Test") {
+			records.push_back(r);
+			r = LMSSigVerRecord();
+		}
+	}
+	return true;
+}
+
+// The valid case a source gives for a parameter pair.
+static const LMSSigVerRecord* LMSSigVerFind(const std::vector<LMSSigVerRecord>& records,
+	const std::string& source, const std::string& name)
+{
+	for (size_t i = 0; i < records.size(); i++) {
+		if (records[i].source == source && records[i].name == name && records[i].result == "pass")
+			return &records[i];
+	}
+	return NULLPTR;
+}
+
+// Verification vectors for every SHA-256 parameter set, including those the
+// library cannot sign with. The NIST groups each hold one valid signature and
+// three altered ones.
+static bool TestLMSSigVerVectors(const std::vector<LMSSigVerRecord>& records)
+{
+	const char* name = "LMS sigVer vectors";
+
 	std::map<std::string, unsigned int> coverage;
 	std::set<std::string> ids;
+	size_t at = 0;
 
 	try {
-		while (std::getline(file, line)) {
-			if (!line.empty() && line[line.size() - 1] == '\r')
-				line.erase(line.size() - 1);
-			if (line.empty() || line[0] == '#')
-				continue;
-
-			std::string::size_type colon = line.find(':');
-			if (colon == std::string::npos)
-				continue;
-			std::string key = line.substr(0, colon);
-			std::string val = line.substr(colon + 1);
-			while (!val.empty() && val[0] == ' ')
-				val.erase(0, 1);
-
-			if (key == "Name") r.name = val;
-			else if (key == "Source") r.source = val;
-			else if (key == "Comment") r.comment = val;
-			else if (key == "PublicKey") r.pk = val;
-			else if (key == "Message") r.msg = val;
-			else if (key == "Signature") r.sig = val;
-			else if (key == "Result") r.result = val;
-			else if (key == "Test") {
-				if (!LMSSigVerDispatch(r)) {
-					std::cout << "FAILED:  " << name << " " << r.name << " " << r.source
-						<< " " << r.comment << " mismatch" << std::endl;
-					return false;
-				}
-				// A NIST comment is "tgId=N tcId=N (reason)"; the reason is not part of the ID.
-				if (!ids.insert(r.source + " " + r.comment.substr(0, r.comment.find(" ("))).second) {
-					std::cout << "FAILED:  " << name << " " << r.source << " " << r.comment
-						<< " appears more than once" << std::endl;
-					return false;
-				}
-				coverage[r.source + " " + r.name + " " + r.result]++;
-				r = LMSSigVerRecord();
+		for (; at < records.size(); at++) {
+			const LMSSigVerRecord& r = records[at];
+			if (!LMSSigVerDispatch(r)) {
+				std::cout << "FAILED:  " << name << " " << r.name << " " << r.source
+					<< " " << r.comment << " mismatch" << std::endl;
+				return false;
 			}
+			// A NIST comment is "tgId=N tcId=N (reason)"; the reason is not part of the ID.
+			if (!ids.insert(r.source + " " + r.comment.substr(0, r.comment.find(" ("))).second) {
+				std::cout << "FAILED:  " << name << " " << r.source << " " << r.comment
+					<< " appears more than once" << std::endl;
+				return false;
+			}
+			coverage[r.source + " " + r.name + " " + r.result]++;
 		}
 	}
 	catch (const Exception& e) {
-		std::cout << "FAILED:  " << name << " " << r.name << " " << r.comment
+		std::cout << "FAILED:  " << name << " " << records[at].name << " " << records[at].comment
 			<< " - " << e.what() << std::endl;
 		return false;
 	}
@@ -1743,6 +1773,329 @@ static bool TestLMSSigVerVectors()
 		<< sets << " parameter sets)" << std::endl;
 	std::cout << "passed:  " << name << " RFC 9858 Appendix A (" << COUNTOF(rfc) << " vectors)" << std::endl;
 	return true;
+}
+
+// Altered copies of a valid signature must be rejected, and a signature of
+// the wrong length must throw. lmsOther and otsOther are the type codes of
+// other parameter sets in the same family.
+template <class VERIFIER>
+static bool TestLMSVerifyOnlySignature(const LMSSigVerRecord& r, byte lmsOther, byte otsOther)
+{
+	typedef typename VERIFIER::LMSParameters LMS_PARAMS;
+	typedef typename VERIFIER::OTSParameters OTS_PARAMS;
+
+	try {
+		const SecByteBlock pk = LMSFromHex(r.pk), msg = LMSFromHex(r.msg), sig = LMSFromHex(r.sig);
+		VERIFIER verifier(pk, pk.size());
+
+		if (msg.empty() || sig.size() != verifier.SignatureLength() ||
+		    !verifier.VerifyMessage(msg, msg.size(), sig, sig.size())) {
+			std::cout << "FAILED:  " << r.name << " valid signature rejected (setup)" << std::endl;
+			return false;
+		}
+
+		// Signature layout: q(4), LM-OTS type(4), C(n), y(p*n), LMS type(4), path(h*m)
+		const size_t n = OTS_PARAMS::N;
+		const size_t lmsType = 4 + OTS_PARAMS::SIG_LEN;
+		const struct { size_t offset; const char *label; } flips[] = {
+			{ 3, "q" },
+			{ 8, "C" },
+			{ 8 + n + static_cast<size_t>(OTS_PARAMS::P / 2) * n, "y element" },
+			{ lmsType + 4, "first path node" },
+			{ sig.size() - 1, "last path node" }
+		};
+
+		bool pass = true;
+		unsigned int cases = 0;
+
+		for (size_t i = 0; i < COUNTOF(flips); i++, cases++) {
+			SecByteBlock altered(sig);
+			altered[flips[i].offset] ^= 0x01;
+			if (verifier.VerifyMessage(msg, msg.size(), altered, altered.size())) {
+				std::cout << "FAILED:  " << r.name << " bit flipped in " << flips[i].label
+					<< " accepted" << std::endl;
+				pass = false;
+			}
+		}
+
+		{
+			SecByteBlock altered(msg);
+			altered[0] ^= 0x01;
+			if (verifier.VerifyMessage(altered, altered.size(), sig, sig.size())) {
+				std::cout << "FAILED:  " << r.name << " bit flipped in message accepted" << std::endl;
+				pass = false;
+			}
+			cases++;
+		}
+
+		{
+			// q equal to the number of leaves, the first value out of range
+			SecByteBlock altered(sig);
+			const word32 leaves = LMS_PARAMS::TOTAL_LEAVES;
+			altered[0] = static_cast<byte>(leaves >> 24);
+			altered[1] = static_cast<byte>(leaves >> 16);
+			altered[2] = static_cast<byte>(leaves >> 8);
+			altered[3] = static_cast<byte>(leaves);
+			if (verifier.VerifyMessage(msg, msg.size(), altered, altered.size())) {
+				std::cout << "FAILED:  " << r.name << " q = 2^h accepted" << std::endl;
+				pass = false;
+			}
+			cases++;
+		}
+
+		const struct { size_t offset; byte value; const char *label; } types[] = {
+			{ lmsType + 3, lmsOther, "LMS type" },
+			{ 7, otsOther, "LM-OTS type" }
+		};
+		for (size_t i = 0; i < COUNTOF(types); i++, cases++) {
+			SecByteBlock altered(sig);
+			if (altered[types[i].offset] == types[i].value) {
+				std::cout << "FAILED:  " << r.name << " " << types[i].label
+					<< " replacement equals the original (setup)" << std::endl;
+				return false;
+			}
+			altered[types[i].offset] = types[i].value;
+			if (verifier.VerifyMessage(msg, msg.size(), altered, altered.size())) {
+				std::cout << "FAILED:  " << r.name << " another " << types[i].label
+					<< " in the signature accepted" << std::endl;
+				pass = false;
+			}
+		}
+
+		// InputSignature takes the exact length only.
+		SecByteBlock padded(sig.size() + 1);
+		std::memcpy(padded, sig, sig.size());
+		padded[sig.size()] = 0;
+		const size_t lengths[] = { sig.size() - 1, sig.size() + 1 };
+		for (size_t i = 0; i < COUNTOF(lengths); i++) {
+			bool thrown = false;
+			try {
+				verifier.VerifyMessage(msg, msg.size(), padded, lengths[i]);
+			}
+			catch (const InvalidArgument&) {
+				thrown = true;
+			}
+			if (!thrown) {
+				std::cout << "FAILED:  " << r.name << " signature of " << lengths[i]
+					<< " bytes did not throw InvalidArgument" << std::endl;
+				pass = false;
+			}
+		}
+
+		if (pass) {
+			std::cout << "passed:  " << r.name << " altered signatures rejected ("
+				<< cases << " cases)" << std::endl;
+			std::cout << "passed:  " << r.name << " signature length (short and long throw)" << std::endl;
+		}
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << r.name << " altered signatures - " << e.what() << std::endl;
+		return false;
+	}
+}
+
+// Public key handling for a pair without a signer: raw import, Validate, the
+// RFC 9802 round trip, and a key that carries another set's type code. The
+// altered keys keep their length, so the import accepts them.
+template <class VERIFIER>
+static bool TestLMSVerifyOnlyKey(const LMSSigVerRecord& r, byte lmsOther, byte otsOther)
+{
+	typedef typename VERIFIER::PublicKeyType PubKeyType;
+
+	try {
+		const SecByteBlock pk = LMSFromHex(r.pk), msg = LMSFromHex(r.msg), sig = LMSFromHex(r.sig);
+		const size_t keyLen = pk.size();
+
+		PubKeyType key;
+		key.SetPublicKey(pk, keyLen);
+		if (!key.Validate(NullRNG(), 3)) {
+			std::cout << "FAILED:  " << r.name << " Validate on an imported key" << std::endl;
+			return false;
+		}
+
+		std::string spki;
+		StringSink spkiSink(spki);
+		key.DEREncode(spkiSink);
+		if (spki.size() < keyLen || std::memcmp(spki.data() + spki.size() - keyLen, pk, keyLen) != 0) {
+			std::cout << "FAILED:  " << r.name << " SPKI does not end with the key (setup)" << std::endl;
+			return false;
+		}
+
+		PubKeyType decoded;
+		StringSource spkiSource(spki, true);
+		decoded.BERDecode(spkiSource);
+		if (!VerifyBufsEqual(decoded.GetPublicKeyBytePtr(), pk, keyLen)) {
+			std::cout << "FAILED:  " << r.name << " RFC 9802 round trip" << std::endl;
+			return false;
+		}
+
+		// Byte offsets into the raw key: the low byte of each type code field.
+		// The first case alters nothing and must verify.
+		const struct { size_t offset; byte value; const char *label; bool valid; } cases[] = {
+			{ 0, 0, "unaltered key", true },
+			{ 3, lmsOther, "LMS type code", false },
+			{ 7, otsOther, "LM-OTS type code", false }
+		};
+
+		bool pass = true;
+		for (size_t i = 0; i < COUNTOF(cases); i++)
+		{
+			SecByteBlock raw(pk, keyLen);
+			std::string der(spki);
+			if (!cases[i].valid) {
+				if (raw[cases[i].offset] == cases[i].value) {
+					std::cout << "FAILED:  " << r.name << " " << cases[i].label
+						<< " replacement equals the original (setup)" << std::endl;
+					return false;
+				}
+				raw[cases[i].offset] = cases[i].value;
+				der[der.size() - keyLen + cases[i].offset] = static_cast<char>(cases[i].value);
+			}
+
+			VERIFIER rawVerifier(raw, raw.size());
+			if (rawVerifier.GetKey().Validate(NullRNG(), 3) != cases[i].valid ||
+			    rawVerifier.VerifyMessage(msg, msg.size(), sig, sig.size()) != cases[i].valid) {
+				std::cout << "FAILED:  " << r.name << " " << cases[i].label << ", raw import" << std::endl;
+				pass = false;
+			}
+
+			VERIFIER spkiVerifier;
+			StringSource source(der, true);
+			spkiVerifier.AccessKey().BERDecode(source);
+			if (spkiVerifier.GetKey().Validate(NullRNG(), 3) != cases[i].valid ||
+			    spkiVerifier.VerifyMessage(msg, msg.size(), sig, sig.size()) != cases[i].valid) {
+				std::cout << "FAILED:  " << r.name << " " << cases[i].label << ", SPKI import" << std::endl;
+				pass = false;
+			}
+		}
+
+		if (pass)
+			std::cout << "passed:  " << r.name << " public key import, round trip and type codes" << std::endl;
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << r.name << " public key - " << e.what() << std::endl;
+		return false;
+	}
+}
+
+// A key or signature of one parameter set given to the verifier of another,
+// and two keys of the same set with each other's signatures.
+static bool TestLMSVerifyOnlyCrossType(const std::vector<LMSSigVerRecord>& records)
+{
+	const char* name = "LMS cross-type";
+	const std::string nist = "NIST ACVP LMS-sigVer";
+
+	const LMSSigVerRecord* h15 = LMSSigVerFind(records, nist, "LMS-SHA256-M32-H15/LMOTS-SHA256-N32-W8");
+	const LMSSigVerRecord* h20 = LMSSigVerFind(records, nist, "LMS-SHA256-M32-H20/LMOTS-SHA256-N32-W8");
+	const LMSSigVerRecord* m24 = LMSSigVerFind(records, nist, "LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8");
+	const LMSSigVerRecord* rfc = LMSSigVerFind(records, "RFC 9858", "LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8");
+	if (!h15 || !h20 || !m24 || !rfc) {
+		std::cout << "FAILED:  " << name << " vectors not found" << std::endl;
+		return false;
+	}
+
+	try {
+		const SecByteBlock pk15 = LMSFromHex(h15->pk), msg15 = LMSFromHex(h15->msg), sig15 = LMSFromHex(h15->sig);
+		const SecByteBlock pk20 = LMSFromHex(h20->pk), msg20 = LMSFromHex(h20->msg), sig20 = LMSFromHex(h20->sig);
+		const SecByteBlock pkA = LMSFromHex(m24->pk), msgA = LMSFromHex(m24->msg), sigA = LMSFromHex(m24->sig);
+		const SecByteBlock pkB = LMSFromHex(rfc->pk), msgB = LMSFromHex(rfc->msg), sigB = LMSFromHex(rfc->sig);
+		bool pass = true;
+
+		// An H15 key has the length of an H20 key, so the import takes it.
+		// No H20 signature may verify under it.
+		{
+			LMS_SHA256_H20_W8_Verifier verifier(pk15, pk15.size());
+			if (verifier.VerifyMessage(msg20, msg20.size(), sig20, sig20.size())) {
+				std::cout << "FAILED:  " << name << " H15 key accepted by an H20 verifier" << std::endl;
+				pass = false;
+			}
+		}
+
+		// An H15 signature is shorter than an H20 one and is refused on length.
+		{
+			LMS_SHA256_H20_W8_Verifier verifier(pk20, pk20.size());
+			bool thrown = false;
+			try {
+				verifier.VerifyMessage(msg15, msg15.size(), sig15, sig15.size());
+			}
+			catch (const InvalidArgument&) {
+				thrown = true;
+			}
+			if (!thrown) {
+				std::cout << "FAILED:  " << name << " H15 signature in an H20 verifier did not throw" << std::endl;
+				pass = false;
+			}
+		}
+
+		// An M24 key is shorter than an M32 key and is refused at import.
+		{
+			bool thrown = false;
+			try {
+				LMS_SHA256_H5_W8_Verifier verifier(pkA, pkA.size());
+			}
+			catch (const InvalidArgument&) {
+				thrown = true;
+			}
+			if (!thrown) {
+				std::cout << "FAILED:  " << name << " M24 key in an M32 verifier did not throw" << std::endl;
+				pass = false;
+			}
+		}
+
+		// Two keys of the same pair. Nothing differs but the key, so the
+		// other key's signature reaches the root comparison and fails there.
+		{
+			LMS_SHA256_192_H5_W8_Verifier a(pkA, pkA.size()), b(pkB, pkB.size());
+			if (!a.VerifyMessage(msgA, msgA.size(), sigA, sigA.size()) ||
+			    !b.VerifyMessage(msgB, msgB.size(), sigB, sigB.size())) {
+				std::cout << "FAILED:  " << name << " valid signature rejected (setup)" << std::endl;
+				return false;
+			}
+			if (a.VerifyMessage(msgB, msgB.size(), sigB, sigB.size()) ||
+			    b.VerifyMessage(msgA, msgA.size(), sigA, sigA.size())) {
+				std::cout << "FAILED:  " << name << " signature accepted under another key of the same pair" << std::endl;
+				pass = false;
+			}
+		}
+
+		if (pass)
+			std::cout << "passed:  " << name << " wrong height, wrong hash length and wrong key rejected" << std::endl;
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " - " << e.what() << std::endl;
+		return false;
+	}
+}
+
+// Tests for the parameter sets the library verifies but cannot sign with.
+// They start from valid vectors in the file because there is no signer to
+// make a signature in the test.
+static bool TestLMSVerifyOnly(const std::vector<LMSSigVerRecord>& records)
+{
+	const char* name = "LMS verification only";
+
+	const std::string nist = "NIST ACVP LMS-sigVer";
+	const LMSSigVerRecord* m24 = LMSSigVerFind(records, nist, "LMS-SHA256-M24-H15/LMOTS-SHA256-N24-W8");
+	const LMSSigVerRecord* m32 = LMSSigVerFind(records, nist, "LMS-SHA256-M32-H15/LMOTS-SHA256-N32-W8");
+	if (!m24 || !m32) {
+		std::cout << "FAILED:  " << name << " vectors not found" << std::endl;
+		return false;
+	}
+
+	bool pass = true;
+	pass = TestLMSVerifyOnlySignature<LMS_SHA256_192_H15_W8_Verifier>(*m24,
+		LMS_SHA256_M24_H20::TYPE_ID, LMOTS_SHA256_N24_W4::TYPE_ID) && pass;
+	pass = TestLMSVerifyOnlySignature<LMS_SHA256_H15_W8_Verifier>(*m32,
+		LMS_SHA256_M32_H20::TYPE_ID, LMOTS_SHA256_N32_W4::TYPE_ID) && pass;
+	pass = TestLMSVerifyOnlyKey<LMS_SHA256_192_H15_W8_Verifier>(*m24,
+		LMS_SHA256_M24_H20::TYPE_ID, LMOTS_SHA256_N24_W4::TYPE_ID) && pass;
+	pass = TestLMSVerifyOnlyKey<LMS_SHA256_H15_W8_Verifier>(*m32,
+		LMS_SHA256_M32_H20::TYPE_ID, LMOTS_SHA256_N32_W4::TYPE_ID) && pass;
+	pass = TestLMSVerifyOnlyCrossType(records) && pass;
+	return pass;
 }
 
 template <class LMS_PARAMS, class OTS_PARAMS>
@@ -2683,7 +3036,17 @@ bool ValidateLMS()
 	pass = TestLMSSigVerKAT() && pass;
 	pass = TestLMSSigGenKAT() && pass;
 	pass = TestLMSSigGenVerifyACVP() && pass;
-	pass = TestLMSSigVerVectors() && pass;
+
+	// Verification vectors, read once for both tests
+	std::vector<LMSSigVerRecord> sigVer;
+	if (LMSSigVerLoad(sigVer)) {
+		pass = TestLMSSigVerVectors(sigVer) && pass;
+		pass = TestLMSVerifyOnly(sigVer) && pass;
+	}
+	else {
+		std::cout << "FAILED:  LMS sigVer vectors cannot open TestVectors/lms_sigver.txt" << std::endl;
+		pass = false;
+	}
 
 	// Functional tests: LMS-SHA256-M32-H5 / LMOTS-SHA256-N32-W8
 	pass = TestStatefulKeyGenFailure<LMSPrivateKey<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> >(

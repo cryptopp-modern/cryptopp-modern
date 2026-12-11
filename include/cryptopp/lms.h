@@ -1,6 +1,6 @@
 // lms.h - written and placed in the public domain by Colin Brown
 //         LMS (Leighton-Micali Signatures) - RFC 8554, NIST SP 800-208
-//         SHA-256 parameter sets (H5, H10; LM-OTS W1, W2, W4, W8)
+//         SHA-256 and SHA-256/192 parameter sets (H5 to H25; LM-OTS W1, W2, W4, W8)
 
 /// \file lms.h
 /// \brief LMS stateful hash-based signature scheme (RFC 8554)
@@ -10,10 +10,16 @@
 /// \details The signer uses PK_StatefulSigner (not PK_Signer) to make
 ///  the stateful nature explicit. The verifier uses the conventional
 ///  PK_Verifier interface.
-/// \details Supports SHA-256 LMS tree heights H=5 (32 signatures) and
-///  H=10 (1024 signatures) with SHA-256/N32 LM-OTS Winternitz parameters
-///  W=1, W=2, W=4, and W=8.
+/// \details Signing and key generation are available for SHA-256 with
+///  tree heights H=5 (32 signatures) and H=10 (1024 signatures) and
+///  SHA-256/N32 LM-OTS Winternitz parameters W=1, W=2, W=4, and W=8.
+/// \details Verification is available for those sets, for SHA-256 with
+///  H=15, H=20 and H=25, and for SHA-256/192 (RFC 9858) with H=5 to H=25,
+///  each with all four Winternitz parameters. A parameter set without a
+///  signer says so in its description, and LMSSigner and LMSPrivateKey do
+///  not compile for it.
 /// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc8554">RFC 8554</A>,
+///  <A HREF="https://www.rfc-editor.org/rfc/rfc9858">RFC 9858</A>,
 ///  <A HREF="https://csrc.nist.gov/pubs/sp/800/208/final">NIST SP 800-208</A>
 /// \since cryptopp-modern 2026.6.0
 
@@ -588,6 +594,13 @@ private:
 /// \tparam OTS_PARAMS LM-OTS parameter set
 /// \details LMSVerifier uses the conventional PK_Verifier interface.
 ///  Verification is entirely stateless.
+/// \details LMSVerifier takes a raw LMS signature (RFC 8554 Section 5.4).
+///  The RFC 9802 SubjectPublicKeyInfo used by LMSPublicKey contains a
+///  one-level HSS public key. For a one-level HSS signature (RFC 8554
+///  Section 6.2), check that its length is exactly SignatureLength() + 4
+///  and that its first four bytes (Nspk) are zero. Pass the remaining
+///  bytes to LMSVerifier. InputSignature() throws InvalidArgument on a
+///  length mismatch.
 /// \note The full PK_Verifier surface is implemented because PK_Verifier
 ///  requires these methods. Most are trivial one-liners. The real work
 ///  is in VerifyAndRestart().
@@ -770,6 +783,19 @@ typedef LMSSigner<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W8> LMS_SHA256_H10_W8_Sig
 
 typedef LMSVerifier<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> LMS_SHA256_H5_W8_Verifier;
 typedef LMSVerifier<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W8> LMS_SHA256_H10_W8_Verifier;
+//@}
+
+/// \name Verifier Typedefs for the Verification-only Sets
+//@{
+typedef LMSVerifier<LMS_SHA256_M32_H15, LMOTS_SHA256_N32_W8> LMS_SHA256_H15_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M32_H20, LMOTS_SHA256_N32_W8> LMS_SHA256_H20_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M32_H25, LMOTS_SHA256_N32_W8> LMS_SHA256_H25_W8_Verifier;
+
+typedef LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H5_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H10_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H15_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H20_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H25_W8_Verifier;
 //@}
 
 NAMESPACE_END
