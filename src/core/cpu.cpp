@@ -37,7 +37,10 @@
 
 // Capability queries, requires Glibc 2.16, http://lwn.net/Articles/519085/
 // CRYPTOPP_GLIBC_VERSION not used because config.h is missing <feature.h>
+// Bionic has getauxval from API level 18.
 #if (((__GLIBC__ * 100) + __GLIBC_MINOR__) >= 216)
+# define CRYPTOPP_GETAUXV_AVAILABLE 1
+#elif defined(__ANDROID__) && (__ANDROID_API__ >= 18)
 # define CRYPTOPP_GETAUXV_AVAILABLE 1
 #endif
 
@@ -63,13 +66,6 @@ unsigned long int getauxval(unsigned long int) { return 0; }
 #if defined(__FreeBSD__)
 # include <sys/auxv.h>
 # include <sys/elf_common.h>
-#endif
-
-// The cpu-features header and source file are located in
-// "$ANDROID_NDK_ROOT/sources/android/cpufeatures".
-// The CMake build stages the header and source file from the NDK.
-#if defined(__ANDROID__)
-# include "cpu-features.h"
 #endif
 
 #ifdef CRYPTOPP_GNU_STYLE_INLINE_ASSEMBLY
@@ -816,10 +812,9 @@ extern bool CPU_ProbePMULL();
 
 inline bool CPU_QueryARMv7()
 {
-#if defined(__ANDROID__) && defined(__arm__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_ARMv7) != 0))
-		return true;
+#if defined(__ANDROID__) && defined(__arm__) && (__ARM_ARCH >= 7)
+	// The compiler target is ARMv7 or above.
+	return true;
 #elif defined(__linux__) && defined(__arm__)
 	if ((getauxval(AT_HWCAP) & HWCAP_ARMv7) != 0 ||
 	    (getauxval(AT_HWCAP) & HWCAP_NEON) != 0)
@@ -836,15 +831,7 @@ inline bool CPU_QueryARMv7()
 
 inline bool CPU_QueryNEON()
 {
-#if defined(__ANDROID__) && defined(__aarch64__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_ASIMD) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__arm__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_NEON) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_ASIMD) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -866,15 +853,7 @@ inline bool CPU_QueryNEON()
 
 inline bool CPU_QueryCRC32()
 {
-#if defined(__ANDROID__) && defined(__aarch64__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_CRC32) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_CRC32) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_CRC32) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -892,15 +871,7 @@ inline bool CPU_QueryCRC32()
 
 inline bool CPU_QueryPMULL()
 {
-#if defined(__ANDROID__) && defined(__aarch64__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_PMULL) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_PMULL) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_PMULL) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -919,15 +890,7 @@ inline bool CPU_QueryPMULL()
 
 inline bool CPU_QueryAES()
 {
-#if defined(__ANDROID__) && defined(__aarch64__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_AES) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_AES) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_AES) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -946,15 +909,7 @@ inline bool CPU_QueryAES()
 
 inline bool CPU_QuerySHA1()
 {
-#if defined(__ANDROID__) && defined(__aarch64__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_SHA1) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_SHA1) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_SHA1) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -973,15 +928,7 @@ inline bool CPU_QuerySHA1()
 
 inline bool CPU_QuerySHA256()
 {
-#if defined(__ANDROID__) && defined(__aarch64__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_SHA2) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__)
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_SHA2) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_SHA2) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -1007,15 +954,7 @@ inline bool CPU_QuerySHA3()
 	// https://developer.arm.com/documentation/ddi0596/2020-12/
 	if (!g_hasSHA1 || !g_hasSHA2) { return false; }
 
-#if defined(__ANDROID__) && defined(__aarch64__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_SHA3) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_SHA3) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_SHA3) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -1038,15 +977,7 @@ inline bool CPU_QuerySHA512()
 	// https://developer.arm.com/documentation/ddi0596/2020-12/
 	if (!g_hasSHA1 || !g_hasSHA2) { return false; }
 
-#if defined(__ANDROID__) && defined(__aarch64__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_SHA512) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_SHA512) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_SHA512) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -1063,15 +994,7 @@ inline bool CPU_QuerySHA512()
 // Some ARMv8.2 features are disabled at the moment
 inline bool CPU_QuerySM3()
 {
-#if defined(__ANDROID__) && defined(__aarch64__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_SM3) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_SM3) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_SM3) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
@@ -1086,15 +1009,7 @@ inline bool CPU_QuerySM3()
 // Some ARMv8.2 features are disabled at the moment
 inline bool CPU_QuerySM4()
 {
-#if defined(__ANDROID__) && defined(__aarch64__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM64) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM64_FEATURE_SM4) != 0))
-		return true;
-#elif defined(__ANDROID__) && defined(__aarch32__) && 0
-	if (((android_getCpuFamily() & ANDROID_CPU_FAMILY_ARM) != 0) &&
-		((android_getCpuFeatures() & ANDROID_CPU_ARM_FEATURE_SM4) != 0))
-		return true;
-#elif defined(__linux__) && defined(__aarch64__)
+#if defined(__linux__) && defined(__aarch64__)
 	if ((getauxval(AT_HWCAP) & HWCAP_SM4) != 0)
 		return true;
 #elif defined(__linux__) && defined(__aarch32__)
