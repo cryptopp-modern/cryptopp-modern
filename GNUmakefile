@@ -1451,7 +1451,7 @@ android-clean:
 distclean: clean autotools-clean android-clean
 	-$(RM) adhoc.cpp adhoc.cpp.copied GNUmakefile.deps benchmarks.html cryptest.txt
 	-$(RM) cryptest_all.info cryptest_debug.info cryptest_noasm.info cryptest_base.info cryptest.info cryptest_release.info
-	@-$(RM) cryptest-*.txt cryptopp.tgz libcryptopp.pc *.o *.bc *.ii *~
+	@-$(RM) cryptest-*.txt cryptopp.tgz libcryptopp.pc cryptopp-modern.pc *.o *.bc *.ii *~
 	@-$(RM) -r cryptlib.lib cryptest.exe *.suo *.sdf *.pdb Win32/ x64/ ipch/
 	@-$(RM) -r $(LIBOBJS:.o=.obj) $(TESTOBJS:.o=.obj)
 	@-$(RM) -r $(LIBOBJS:.o=.lst) $(TESTOBJS:.o=.lst)
@@ -1506,6 +1506,10 @@ ifneq ($(wildcard libcryptopp.pc),)
 	@-$(MKDIR) $(DESTDIR)$(LIBDIR)/pkgconfig
 	$(CP) libcryptopp.pc $(DESTDIR)$(LIBDIR)/pkgconfig
 	$(CHMOD) u=rw,go=r $(DESTDIR)$(LIBDIR)/pkgconfig/libcryptopp.pc
+ifneq ($(wildcard cryptopp-modern.pc),)
+	$(CP) cryptopp-modern.pc $(DESTDIR)$(LIBDIR)/pkgconfig
+	$(CHMOD) u=rw,go=r $(DESTDIR)$(LIBDIR)/pkgconfig/cryptopp-modern.pc
+endif
 endif
 
 .PHONY: remove uninstall
@@ -1522,6 +1526,7 @@ endif
 	@-$(RM) $(DESTDIR)$(LIBDIR)/libcryptopp.so$(SOLIB_VERSION_SUFFIX)
 	@-$(RM) $(DESTDIR)$(LIBDIR)/libcryptopp.so$(SOLIB_COMPAT_SUFFIX)
 	@-$(RM) $(DESTDIR)$(LIBDIR)/pkgconfig/libcryptopp.pc
+	@-$(RM) $(DESTDIR)$(LIBDIR)/pkgconfig/cryptopp-modern.pc
 	@-$(RM) -r $(DESTDIR)$(DATADIR)/cryptopp
 
 libcryptopp.a: $(LIBOBJS) | osx_warning
@@ -1576,7 +1581,7 @@ dlltest.exe: cryptopp.dll $(DLLTESTOBJS)
 # Some users already have a libcryptopp.pc. We install it if the file
 # is present. If you want one, then issue 'make libcryptopp.pc'. Be sure
 # to use/verify PREFIX and LIBDIR below after writing the file.
-cryptopp.pc libcryptopp.pc: GNUmakefile include/cryptopp/config_ver.h
+cryptopp.pc libcryptopp.pc: GNUmakefile include/cryptopp/config_ver.h | cryptopp-modern.pc
 	@echo '# cryptopp-modern package configuration file' > libcryptopp.pc
 	@echo '' >> libcryptopp.pc
 	@echo 'prefix=$(PC_PREFIX)' >> libcryptopp.pc
@@ -1591,6 +1596,18 @@ cryptopp.pc libcryptopp.pc: GNUmakefile include/cryptopp/config_ver.h
 	@echo '' >> libcryptopp.pc
 	@echo 'Cflags: -I$${includedir}' >> libcryptopp.pc
 	@echo 'Libs: -L$${libdir} -lcryptopp' >> libcryptopp.pc
+
+# The CMake install provides the name cryptopp-modern as well. This file
+# forwards to libcryptopp.pc and is written with it. A packager-supplied
+# libcryptopp.pc must report the release version for the alias to resolve.
+cryptopp-modern.pc: GNUmakefile include/cryptopp/config_ver.h
+	@echo '# cryptopp-modern pkg-config compatibility alias for libcryptopp' > cryptopp-modern.pc
+	@echo '' >> cryptopp-modern.pc
+	@echo 'Name: cryptopp-modern' >> cryptopp-modern.pc
+	@echo 'URL: https://github.com/cryptopp-modern/cryptopp-modern' >> cryptopp-modern.pc
+	@echo 'Description: Compatibility alias for libcryptopp' >> cryptopp-modern.pc
+	@echo 'Version: $(LIB_MAJOR).$(LIB_MINOR).$(LIB_PATCH)' >> cryptopp-modern.pc
+	@echo 'Requires: libcryptopp = $(LIB_MAJOR).$(LIB_MINOR).$(LIB_PATCH)' >> cryptopp-modern.pc
 
 # This recipe prepares the distro files
 TEXT_FILES := *.h *.cpp *.S GNUmakefile LICENSE Readme.txt Install.txt Filelist.txt Doxyfile cryptest* cryptlib* dlltest* cryptdll* *.sln *.vcxproj *.filters cryptopp.rc TestVectors/*.txt TestData/*.dat TestPrograms/*.cpp
