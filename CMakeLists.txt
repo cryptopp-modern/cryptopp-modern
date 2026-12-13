@@ -1844,6 +1844,20 @@ if(CRYPTOPP_INSTALL)
         COMPONENT ${dev}
     )
 
+    # Licence, in the runtime component so an install of the shared library
+    # alone carries it. In an embedded build CMAKE_INSTALL_DOCDIR can be the
+    # parent project's directory, so the licence gets its own.
+    if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        set(licence_destination "${CMAKE_INSTALL_DOCDIR}")
+    else()
+        set(licence_destination "${CMAKE_INSTALL_DATAROOTDIR}/doc/cryptopp-modern")
+    endif()
+    install(
+        FILES ${cryptopp_SOURCE_DIR}/LICENSE
+        DESTINATION ${licence_destination}
+        COMPONENT ${runtime}
+    )
+
     # Tests
     if(CRYPTOPP_INSTALL_CRYPTEST)
         install(

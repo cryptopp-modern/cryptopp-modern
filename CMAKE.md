@@ -254,8 +254,11 @@ cmake --install build
 | `lib/` | Static library (`libcryptopp.a` or `cryptopp.lib`) |
 | `lib/pkgconfig/` | pkg-config files (`libcryptopp.pc` and the `cryptopp-modern.pc` alias) |
 | `lib/cmake/cryptopp-modern/` | CMake config files for `find_package()` |
+| `share/doc/cryptopp-modern/` | `LICENSE` |
 | `share/cryptopp/` | TestData and TestVectors (with `CRYPTOPP_INSTALL_CRYPTEST`) |
 | `bin/` | Test executable (`cryptest.exe`, with `CRYPTOPP_INSTALL_CRYPTEST`) |
+
+`LICENSE` belongs to the `cryptopp-modern_runtime` component. A package made from the `cryptopp-modern_dev` component alone, such as a static library package, needs to include `LICENSE` itself. When cryptopp-modern is built through `add_subdirectory()`, the licence goes to `${CMAKE_INSTALL_DATAROOTDIR}/doc/cryptopp-modern` (`share/doc/cryptopp-modern` by default) whatever the parent project's `CMAKE_INSTALL_DOCDIR`. That directory is reserved for cryptopp-modern, so the parent project should not install its own files there.
 
 ## SIMD Auto-Detection
 

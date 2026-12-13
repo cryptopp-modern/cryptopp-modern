@@ -354,6 +354,11 @@ jobs:
         # Windows resource.h.
         test "$(ls include/cryptopp | grep -vxE 'validate\.h|bench\.h|resource\.h')" = "$(ls build/install/include/cryptopp)"
         test -f build/install/lib/cmake/cryptopp-modern/cryptopp-modernConfig.cmake
+        # The licence is installed, once, and with the runtime component alone.
+        cmp LICENSE build/install/share/doc/cryptopp-modern/LICENSE
+        test "$(grep -c '/LICENSE$' build/install-test/install_manifest.txt)" = 1
+        cmake --install build/install-test --component cryptopp-modern_runtime --prefix "$RUNNER_TEMP/runtime-only" > /dev/null
+        cmp LICENSE "$RUNNER_TEMP/runtime-only/share/doc/cryptopp-modern/LICENSE"
         # The default install ships cryptest and its data.
         test -f build/install/bin/cryptest.exe
         test -d build/install/share/cryptopp/TestData
@@ -397,6 +402,28 @@ jobs:
         test -d build/install-tools/share/cryptopp/TestVectors
         cd "$RUNNER_TEMP"
         "$GITHUB_WORKSPACE/build/install-tools/bin/cryptest.exe" v
+
+    - name: Verify an embedded build keeps both licences
+      run: |
+        # A parent that loads GNUInstallDirs first passes its documentation
+        # directory to the subproject. Both licences must survive the install.
+        P="$RUNNER_TEMP/embedded"
+        mkdir -p "$P"
+        echo "parent licence" > "$P/LICENSE"
+        cat > "$P/CMakeLists.txt" << 'EOF'
+        cmake_minimum_required(VERSION 3.20)
+        project(embedded_demo CXX)
+        include(GNUInstallDirs)
+        install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+        add_subdirectory("${CRYPTOPP_SOURCE}" cryptopp-modern)
+        EOF
+        cmake -S "$P" -B "$P/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DCRYPTOPP_SOURCE="$GITHUB_WORKSPACE" -DCRYPTOPP_BUILD_TESTING=OFF \
+          -DCMAKE_INSTALL_PREFIX="$P/install" > /dev/null
+        cmake --build "$P/build" -j"$(nproc)" > /dev/null
+        cmake --install "$P/build" > /dev/null
+        cmp "$P/LICENSE" "$P/install/share/doc/embedded_demo/LICENSE"
+        cmp LICENSE "$P/install/share/doc/cryptopp-modern/LICENSE"
 
     - name: Test find_package integration
       run: |
