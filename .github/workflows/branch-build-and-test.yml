@@ -573,6 +573,27 @@ jobs:
         echo "GNUmakefile Version=$MK_VER  CMake Version=$CM_VER"
         test -n "$CM_VER" && test "$MK_VER" = "$CM_VER" \
           || { echo "ERROR: GNUmakefile libcryptopp.pc Version $MK_VER != CMake $CM_VER"; exit 1; }
+        # The cryptopp-modern name must resolve through libcryptopp, as it
+        # does for the CMake install, and refuse a libcryptopp.pc of another
+        # version.
+        export PKG_CONFIG_LIBDIR="$PWD"
+        unset PKG_CONFIG_PATH
+        test "$(pkg-config --modversion cryptopp-modern)" = "$CM_VER"
+        test "$(pkg-config --libs cryptopp-modern)" = "$(pkg-config --libs libcryptopp)"
+        mkdir -p "$RUNNER_TEMP/mkfakepc"
+        printf 'Name: libcryptopp\nDescription: mismatched\nVersion: 0.0.0\nCflags: -I/nonexistent\n' > "$RUNNER_TEMP/mkfakepc/libcryptopp.pc"
+        if PKG_CONFIG_PATH="$RUNNER_TEMP/mkfakepc" pkg-config --exists cryptopp-modern; then
+          echo "ERROR: GNUmakefile alias resolved through a mismatched libcryptopp.pc" >&2
+          exit 1
+        fi
+        # A libcryptopp.pc the packager supplied must survive when only the
+        # alias is missing.
+        echo '# supplied' >> libcryptopp.pc
+        rm cryptopp-modern.pc
+        make libcryptopp.pc
+        test -f cryptopp-modern.pc
+        grep -q '^# supplied$' libcryptopp.pc \
+          || { echo "ERROR: make libcryptopp.pc overwrote a current libcryptopp.pc"; exit 1; }
 
   cmake-dual:
     name: CMake Dual Shared and Static Test
