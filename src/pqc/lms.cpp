@@ -988,7 +988,7 @@ template struct LMSVerifier<LMS_SHA256_M32_H25, LMOTS_SHA256_N32_W2>;
 template struct LMSVerifier<LMS_SHA256_M32_H25, LMOTS_SHA256_N32_W4>;
 template struct LMSVerifier<LMS_SHA256_M32_H25, LMOTS_SHA256_N32_W8>;
 
-// SHA-256/192, verification only
+// SHA-256/192. Signing at tree heights 5 and 10, verification at every height.
 
 template struct LMSPublicKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W1>;
 template struct LMSPublicKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>;
@@ -1039,6 +1039,26 @@ template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W1>;
 template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W2>;
 template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W4>;
 template struct LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W8>;
+
+template struct LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W1>;
+template struct LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>;
+template struct LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W4>;
+template struct LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>;
+
+template struct LMSPrivateKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W1>;
+template struct LMSPrivateKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W2>;
+template struct LMSPrivateKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W4>;
+template struct LMSPrivateKey<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8>;
+
+template struct LMSSigner<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W1>;
+template struct LMSSigner<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>;
+template struct LMSSigner<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W4>;
+template struct LMSSigner<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>;
+
+template struct LMSSigner<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W1>;
+template struct LMSSigner<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W2>;
+template struct LMSSigner<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W4>;
+template struct LMSSigner<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8>;
 
 NAMESPACE_END  // CryptoPP
 
