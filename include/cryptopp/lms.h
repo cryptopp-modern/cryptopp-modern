@@ -10,14 +10,14 @@
 /// \details The signer uses PK_StatefulSigner (not PK_Signer) to make
 ///  the stateful nature explicit. The verifier uses the conventional
 ///  PK_Verifier interface.
-/// \details Signing and key generation are available for SHA-256 with
-///  tree heights H=5 (32 signatures) and H=10 (1024 signatures) and
-///  SHA-256/N32 LM-OTS Winternitz parameters W=1, W=2, W=4, and W=8.
-/// \details Verification is available for those sets, for SHA-256 with
-///  H=15, H=20 and H=25, and for SHA-256/192 (RFC 9858) with H=5 to H=25,
-///  each with all four Winternitz parameters. A parameter set without a
-///  signer says so in its description, and LMSSigner and LMSPrivateKey do
-///  not compile for it.
+/// \details Signing and key generation are available for SHA-256 and
+///  SHA-256/192 (RFC 9858) with tree heights H=5 (32 signatures) and H=10
+///  (1024 signatures) and LM-OTS Winternitz parameters W=1, W=2, W=4, and
+///  W=8.
+/// \details Verification is available for those sets and for both hashes
+///  with H=15, H=20 and H=25, each with all four Winternitz parameters. A
+///  parameter set without a signer says so in its description, and
+///  LMSSigner and LMSPrivateKey do not compile for it.
 /// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc8554">RFC 8554</A>,
 ///  <A HREF="https://www.rfc-editor.org/rfc/rfc9858">RFC 9858</A>,
 ///  <A HREF="https://csrc.nist.gov/pubs/sp/800/208/final">NIST SP 800-208</A>
@@ -279,9 +279,8 @@ struct LMS_SHA256_M32_H25
     static std::string StaticAlgorithmName() { return "LMS-SHA256-M32-H25"; }
 };
 
-/// \brief LMS SHA256/M24/H5 parameters, verification only
+/// \brief LMS SHA256/M24/H5 parameters (32 signatures)
 /// \details Tree height 5 with SHA-256 truncated to 24 bytes (SHA-256/192).
-///  Signing and key generation are not implemented for this parameter set.
 /// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
 struct LMS_SHA256_M24_H5
 {
@@ -289,15 +288,14 @@ struct LMS_SHA256_M24_H5
     CRYPTOPP_CONSTANT(M = 24);
     CRYPTOPP_CONSTANT(H = 5);
     CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 5);
-    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 1);
 
     /// \brief Algorithm name
     static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H5"; }
 };
 
-/// \brief LMS SHA256/M24/H10 parameters, verification only
+/// \brief LMS SHA256/M24/H10 parameters (1024 signatures)
 /// \details Tree height 10 with SHA-256 truncated to 24 bytes (SHA-256/192).
-///  Signing and key generation are not implemented for this parameter set.
 /// \sa <A HREF="https://www.rfc-editor.org/rfc/rfc9858#section-4">RFC 9858 Section 4</A>
 struct LMS_SHA256_M24_H10
 {
@@ -305,7 +303,7 @@ struct LMS_SHA256_M24_H10
     CRYPTOPP_CONSTANT(M = 24);
     CRYPTOPP_CONSTANT(H = 10);
     CRYPTOPP_CONSTANT(TOTAL_LEAVES = 1u << 10);
-    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 0);
+    CRYPTOPP_CONSTANT(SIGNING_SUPPORTED = 1);
 
     /// \brief Algorithm name
     static std::string StaticAlgorithmName() { return "LMS-SHA256-M24-H10"; }
@@ -783,6 +781,15 @@ typedef LMSSigner<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W8> LMS_SHA256_H10_W8_Sig
 
 typedef LMSVerifier<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> LMS_SHA256_H5_W8_Verifier;
 typedef LMSVerifier<LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W8> LMS_SHA256_H10_W8_Verifier;
+
+typedef LMS<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H5_W8;
+typedef LMS<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H10_W8;
+
+typedef LMSSigner<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H5_W8_Signer;
+typedef LMSSigner<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H10_W8_Signer;
+
+typedef LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H5_W8_Verifier;
+typedef LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H10_W8_Verifier;
 //@}
 
 /// \name Verifier Typedefs for the Verification-only Sets
@@ -791,8 +798,6 @@ typedef LMSVerifier<LMS_SHA256_M32_H15, LMOTS_SHA256_N32_W8> LMS_SHA256_H15_W8_V
 typedef LMSVerifier<LMS_SHA256_M32_H20, LMOTS_SHA256_N32_W8> LMS_SHA256_H20_W8_Verifier;
 typedef LMSVerifier<LMS_SHA256_M32_H25, LMOTS_SHA256_N32_W8> LMS_SHA256_H25_W8_Verifier;
 
-typedef LMSVerifier<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H5_W8_Verifier;
-typedef LMSVerifier<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H10_W8_Verifier;
 typedef LMSVerifier<LMS_SHA256_M24_H15, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H15_W8_Verifier;
 typedef LMSVerifier<LMS_SHA256_M24_H20, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H20_W8_Verifier;
 typedef LMSVerifier<LMS_SHA256_M24_H25, LMOTS_SHA256_N24_W8> LMS_SHA256_192_H25_W8_Verifier;

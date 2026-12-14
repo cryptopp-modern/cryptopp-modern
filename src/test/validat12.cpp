@@ -2098,6 +2098,202 @@ static bool TestLMSVerifyOnly(const std::vector<LMSSigVerRecord>& records)
 	return pass;
 }
 
+// ******************** SHA-256/192 signing ************************* //
+
+template <class LMS_PARAMS, class OTS_PARAMS>
+static bool LMS192KeyGenVector(const char* seedHex, const char* idHex, const char* pkHex)
+{
+	const SecByteBlock seed = LMSFromHex(seedHex), id = LMSFromHex(idHex), pk = LMSFromHex(pkHex);
+
+	LMSPrivateKey<LMS_PARAMS, OTS_PARAMS> privKey;
+	privKey.SetPrivateKey(seed, seed.size(), id, id.size());
+
+	LMSPublicKey<LMS_PARAMS, OTS_PARAMS> pubKey;
+	privKey.MakePublicKey(pubKey);
+
+	return pubKey.GetPublicKeyByteLength() == pk.size() &&
+		VerifyBufsEqual(pubKey.GetPublicKeyBytePtr(), pk, pk.size());
+}
+
+static bool TestLMS192KeyGenKAT()
+{
+	const char* name = "LMS SHA-256/192 ACVP keyGen KAT";
+
+	// NIST ACVP (https://github.com/usnistgov/ACVP-Server), tag v1.1.0.43,
+	// commit 975de31eb83d87039ec88934fdc47d8c312b892d,
+	// gen-val/json-files/LMS-keyGen-1.0/internalProjection.json,
+	// SHA-256 41dd7cbb0d300282b57cfc3f3eeb9a4709feb6a17fa60f21713d5609531aefeb.
+	// All nine cases: tcId 1 to 5 are LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W2
+	// and tcId 6 to 9 are LMS-SHA256-M24-H10/LMOTS-SHA256-N24-W1.
+	struct KeyGenVector {
+		const char *seed;
+		const char *identifier;
+		const char *expectedPubKey;
+	};
+
+	static const KeyGenVector vectors[] = {
+		{ "D27EA04FD5108000A4E5938F0F3652A9764A9D387B225D1D", "512F0559510C9D074D3A4DCF49647C2A",
+		  "0000000A00000006512F0559510C9D074D3A4DCF49647C2A0A644B0B4453D3872B4F43EA1E7835295907522E38A4A69E" },
+		{ "5CA60138BB5150DF7D738C321A52012A2F0809411A0E7BC8", "20916392D30CBF51FA4B9487F108E817",
+		  "0000000A0000000620916392D30CBF51FA4B9487F108E817D8143330000562A8D3D2149831DDB9DB406D2E3F2F57B83E" },
+		{ "8A5D9D55A87D7CD541D48B0A8357C2ADE48DB814896BB12E", "04D067DD5081D4B83323F017D442EDFB",
+		  "0000000A0000000604D067DD5081D4B83323F017D442EDFBAAF16F2E5A34B655B9EB6508EF7B43E75112D669BB723244" },
+		{ "3353FE59B4B26479A58016D37E5B79C2BEDF660951467FCB", "67BA8F45921E0FCEDEB11F0BD985904E",
+		  "0000000A0000000667BA8F45921E0FCEDEB11F0BD985904E0DA4AAA24CB1CE99AAFC99131D294EC8C93BCD1CEC33CDCD" },
+		{ "95A816015803B1D4C71873B409718E297B1B20FACE1E3574", "F762D8E2024730BF7CEBA07F72C958B6",
+		  "0000000A00000006F762D8E2024730BF7CEBA07F72C958B6C9C65B15141DB3F5899076F060982D98BBA6E26C16282A55" },
+		{ "C3E08B12EA1B99E2F139FB63542C9EB635AE0AAA80275930", "0CCA03401AF08ACF9C4F82E2AFB0F6CE",
+		  "0000000B000000050CCA03401AF08ACF9C4F82E2AFB0F6CEB3842E6E984E0A3898A41EF9CF0A55167525EB6EB4D9B3D6" },
+		{ "89C09D788630DCD0AC8EA9D9FCFCF0FAC665236124C6781A", "7B5BA8F3FD0CD601C68D22AF55532190",
+		  "0000000B000000057B5BA8F3FD0CD601C68D22AF55532190C6DDD6F32EAB9372A2CC9D4A9B60D37ADA68FA4E8524B315" },
+		{ "89FBA856A217898C5E1F385FE0FE45A6DD464222F8C78DCD", "7472AF4E738A0B4EFCE4162C8349F5A2",
+		  "0000000B000000057472AF4E738A0B4EFCE4162C8349F5A2D3B0E0CB7D47BC57625FC7BF2B064085477D3C34E2B44300" },
+		{ "BDCCB976268DE15491DAF2CEFF8FF30DCAD243AACF999D66", "B7E08D04B84278AC6D63840935CB239F",
+		  "0000000B00000005B7E08D04B84278AC6D63840935CB239F4AB7822D414749E6A26BDED4B61A059D3EEFA853011466AF" }
+	};
+
+	try {
+		for (size_t t = 0; t < COUNTOF(vectors); t++)
+		{
+			const KeyGenVector& v = vectors[t];
+			const bool ok = t < 5 ?
+				LMS192KeyGenVector<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>(v.seed, v.identifier, v.expectedPubKey) :
+				LMS192KeyGenVector<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W1>(v.seed, v.identifier, v.expectedPubKey);
+			if (!ok) {
+				std::cout << "FAILED:  " << name << " tcId " << (t + 1) << " public key mismatch" << std::endl;
+				return false;
+			}
+		}
+
+		std::cout << "passed:  " << name << " (" << COUNTOF(vectors) << " vectors)" << std::endl;
+		return true;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " - " << e.what() << std::endl;
+		return false;
+	}
+}
+
+// RFC 9858 Appendix A Test Case 1 gives SEED and I. The key generated from
+// them and the signature at leaf 5 must equal the RFC's, byte for byte.
+static bool TestLMS192RFC9858(const std::vector<LMSSigVerRecord>& records)
+{
+	const char* name = "LMS SHA-256/192 RFC 9858 Appendix A Test Case 1";
+
+	typedef LMS_SHA256_M24_H5 LMS_P;
+	typedef LMOTS_SHA256_N24_W8 OTS_P;
+
+	const LMSSigVerRecord* rfc = LMSSigVerFind(records, "RFC 9858", "LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8");
+	if (!rfc) {
+		std::cout << "FAILED:  " << name << " vector not found" << std::endl;
+		return false;
+	}
+
+	try {
+		const SecByteBlock seed = LMSFromHex("000102030405060708090a0b0c0d0e0f1011121314151617");
+		const SecByteBlock id = LMSFromHex("202122232425262728292a2b2c2d2e2f");
+		const SecByteBlock pk = LMSFromHex(rfc->pk), msg = LMSFromHex(rfc->msg), sig = LMSFromHex(rfc->sig);
+		const word32 q = 5;
+
+		LMSPrivateKey<LMS_P, OTS_P> privKey;
+		privKey.SetPrivateKey(seed, seed.size(), id, id.size());
+
+		LMSPublicKey<LMS_P, OTS_P> pubKey;
+		privKey.MakePublicKey(pubKey);
+		if (pubKey.GetPublicKeyByteLength() != pk.size() ||
+			!VerifyBufsEqual(pubKey.GetPublicKeyBytePtr(), pk, pk.size()))
+		{
+			std::cout << "FAILED:  " << name << " public key mismatch" << std::endl;
+			return false;
+		}
+
+		InsecureMemoryStateStore store(LMS_P::TOTAL_LEAVES);
+		LMSSigner<LMS_P, OTS_P> signer(privKey, store);
+		if (sig.size() != signer.SignatureLength() || sig[3] != q) {
+			std::cout << "FAILED:  " << name << " unexpected vector" << std::endl;
+			return false;
+		}
+
+		// Use leaves 0 to 4.
+		AutoSeededRandomPool rng;
+		SecByteBlock out(signer.SignatureLength());
+		for (word32 i = 0; i < q; i++)
+			signer.SignMessage(rng, msg, msg.size(), out);
+
+		// The randomiser C follows q and the LM-OTS typecode.
+		StringSource cSource(sig.begin() + 8, OTS_P::N, true);
+		FixedRNG fixed(cSource);
+		signer.SignMessage(fixed, msg, msg.size(), out);
+
+		if (!VerifyBufsEqual(out, sig, sig.size())) {
+			std::cout << "FAILED:  " << name << " signature mismatch" << std::endl;
+			return false;
+		}
+
+		std::cout << "passed:  " << name << " (public key and signature)" << std::endl;
+		return true;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " - " << e.what() << std::endl;
+		return false;
+	}
+}
+
+// The two hashes have different seed lengths, so a private key of one is
+// not a private key of the other.
+static bool TestLMS192PrivateKeyLength()
+{
+	const char* name = "LMS SHA-256/192 private key length";
+
+	try {
+		AutoSeededRandomPool rng;
+		LMSPrivateKey<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> key32;
+		LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> key24;
+		key32.GenerateRandom(rng, g_nullNameValuePairs);
+		key24.GenerateRandom(rng, g_nullNameValuePairs);
+
+		std::string der32, der24;
+		StringSink sink32(der32), sink24(der24);
+		key32.DEREncode(sink32);
+		key24.DEREncode(sink24);
+
+		bool pass = true;
+		try {
+			LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> key;
+			StringSource source(der32, true);
+			key.BERDecode(source);
+			std::cout << "FAILED:  " << name << " 32-byte key decoded as SHA-256/192" << std::endl;
+			pass = false;
+		}
+		catch (const Exception&) {}
+
+		try {
+			LMSPrivateKey<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> key;
+			StringSource source(der24, true);
+			key.BERDecode(source);
+			std::cout << "FAILED:  " << name << " SHA-256/192 key decoded as 32-byte" << std::endl;
+			pass = false;
+		}
+		catch (const Exception&) {}
+
+		try {
+			LMSPrivateKey<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8> key;
+			key.SetPrivateKey(key32.GetSeedBytePtr(), 32, key32.GetIdentifierBytePtr(), 16);
+			std::cout << "FAILED:  " << name << " 32-byte seed accepted" << std::endl;
+			pass = false;
+		}
+		catch (const InvalidArgument&) {}
+
+		if (pass)
+			std::cout << "passed:  " << name << std::endl;
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " - " << e.what() << std::endl;
+		return false;
+	}
+}
+
 template <class LMS_PARAMS, class OTS_PARAMS>
 static bool TestLMSMalformedSignatures(const char* name)
 {
@@ -3036,12 +3232,14 @@ bool ValidateLMS()
 	pass = TestLMSSigVerKAT() && pass;
 	pass = TestLMSSigGenKAT() && pass;
 	pass = TestLMSSigGenVerifyACVP() && pass;
+	pass = TestLMS192KeyGenKAT() && pass;
 
 	// Verification vectors, read once for both tests
 	std::vector<LMSSigVerRecord> sigVer;
 	if (LMSSigVerLoad(sigVer)) {
 		pass = TestLMSSigVerVectors(sigVer) && pass;
 		pass = TestLMSVerifyOnly(sigVer) && pass;
+		pass = TestLMS192RFC9858(sigVer) && pass;
 	}
 	else {
 		std::cout << "FAILED:  LMS sigVer vectors cannot open TestVectors/lms_sigver.txt" << std::endl;
@@ -3117,6 +3315,29 @@ bool ValidateLMS()
 		"LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W4") && pass;
 	pass = TestLMSMalformedSignatures<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W4>(
 		"LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W4") && pass;
+
+	// SHA-256/192 at H5 and H10, every LM-OTS set
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W1>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W1") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W2>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W2") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W4>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W4") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W1>(
+		"LMS-SHA256-M24-H10/LMOTS-SHA256-N24-W1") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W2>(
+		"LMS-SHA256-M24-H10/LMOTS-SHA256-N24-W2") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W4>(
+		"LMS-SHA256-M24-H10/LMOTS-SHA256-N24-W4") && pass;
+	pass = TestLMSSignVerify<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W8>(
+		"LMS-SHA256-M24-H10/LMOTS-SHA256-N24-W8") && pass;
+	pass = TestLMSSerialization<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8") && pass;
+	pass = TestLMSMalformedSignatures<LMS_SHA256_M24_H5, LMOTS_SHA256_N24_W8>(
+		"LMS-SHA256-M24-H5/LMOTS-SHA256-N24-W8") && pass;
+	pass = TestLMS192PrivateKeyLength() && pass;
 
 	// Exhaustion test (H5 = 32 signatures)
 	pass = TestLMSExhaustion() && pass;
