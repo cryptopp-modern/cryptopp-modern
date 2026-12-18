@@ -259,6 +259,23 @@ bool ValidateEC2N_Agreement()
 	pass = SimpleKeyAgreementValidate(ecdhc) && pass;
 	pass = AuthenticatedKeyAgreementValidate(ecmqvc) && pass;
 
+	// Reject a compressed point whose x is not reduced by the field modulus.
+	// Such an x squares to zero and formerly hung in the field inversion. GH #1389
+	{
+		DL_GroupParameters_EC<EC2N> params(ASN1::sect193r1());
+		const EC2N &curve = params.GetCurve();
+		const unsigned int len = curve.EncodedPointSize(true);
+		SecByteBlock encoded(len);
+		encoded[0] = 2;
+		const Integer modulus = Integer::Power2(193) + Integer::Power2(15) + Integer::One();
+		modulus.Encode(encoded + 1, curve.GetField().MaxElementByteLength());
+
+		EC2N::Point P;
+		bool fail = curve.DecodePoint(P, encoded, len);
+		fail = fail || !curve.GetField().MultiplicativeInverse(curve.GetField().Identity()).IsZero();
+		pass = !fail && pass;
+		std::cout << (fail ? "FAILED    " : "passed    ") << "unreduced compressed point rejected" << std::endl;
+	}
 	return pass;
 }
 
