@@ -398,6 +398,23 @@ bool lms_verify_path(const byte *candidateLeaf, const byte *path,
     return VerifyBufsEqual(tmp, root, m);
 }
 
+/// \brief Check an extracted authentication path against the signer's own tree
+/// \param path the authentication path (h * m bytes)
+/// \param tree the full precomputed tree
+/// \param q the leaf index
+/// \param I the 16-byte identifier
+/// \param lmsParams LMS parameter set
+/// \return true if leaf q and the path give the tree root
+static bool lms_check_auth_path(const byte *path, const byte *tree, uint32_t q,
+                                const byte *I, const LMSParams &lmsParams)
+{
+    const size_t m = lmsParams.m;
+    const uint32_t numLeaves = 1u << lmsParams.h;
+
+    return lms_verify_path(tree + (numLeaves + q) * m, path, q,
+                           tree + m, I, lmsParams);
+}
+
 // ==================== LMS Public Key Byte Assembly ====================
 
 /// \brief Assemble LMS public key bytes: LMS_type(4) + OTS_type(4) + I(16) + T[1](m)
@@ -856,6 +873,10 @@ void LMSSigner<LMS_PARAMS, OTS_PARAMS>::SignMessage(
         throw InvalidArgument(AlgorithmName() + ": message is null with non-zero length");
     if (!m_store)
         throw SignerStateIntegrityFailure(AlgorithmName() + ": state store is null");
+    // A failed path check empties the tree. Refuse before reserving an index.
+    if (m_tree.empty())
+        throw Exception(Exception::OTHER_ERROR,
+            AlgorithmName() + ": signer is unusable after a failed authentication path check");
 
     using namespace LMS_Internal;
 
@@ -883,24 +904,35 @@ void LMSSigner<LMS_PARAMS, OTS_PARAMS>::SignMessage(
         SecByteBlock C(n);
         rng.GenerateBlock(C, n);
 
-        // Build LMS signature: q(4) + OTS_sig + LMS_type(4) + auth_path(h*m)
-        u32str(signature, q);
+        // The caller's buffer is written only after the commit.
+        SecByteBlock staged(SIGNATURE_LENGTH);
 
-        byte *otsSigPos = signature + 4;
+        // Build LMS signature: q(4) + OTS_sig + LMS_type(4) + auth_path(h*m)
+        u32str(staged, q);
+
+        byte *otsSigPos = staged + 4;
         lmots_sign(otsSigPos, message, messageLen,
                    m_key.GetIdentifierBytePtr(), q,
                    m_key.GetSeedBytePtr(), C, otsP);
 
         const size_t otsSigLen = otsP.SigLen();
-        u32str(signature + 4 + otsSigLen, LMS_PARAMS::TYPE_ID);
+        u32str(staged + 4 + otsSigLen, LMS_PARAMS::TYPE_ID);
 
-        byte *authPathPos = signature + 4 + otsSigLen + 4;
+        byte *authPathPos = staged + 4 + otsSigLen + 4;
         lms_extract_auth_path(authPathPos, m_tree, q, lmsP);
+        if (!lms_check_auth_path(authPathPos, m_tree, q,
+                                 m_key.GetIdentifierBytePtr(), lmsP))
+        {
+            m_tree.resize(0);
+            throw Exception(Exception::OTHER_ERROR,
+                AlgorithmName() + ": authentication path check failed");
+        }
 
         // C is a SecByteBlock - cleaned up by destructor on all paths.
 
         // Commit
         m_store->CommitReservation(reservation);
+        std::memcpy(signature, staged, staged.size());
     }
     catch (...)
     {
@@ -1659,8 +1691,11 @@ void HSSSigner<HSS_PARAMS>::SignMessage(
             }
         }
 
-        ProduceSignature(rng, message, messageLen, signature, perLevel);
+        // The caller's buffer is written only after the commit.
+        SecByteBlock staged(SIGNATURE_LENGTH);
+        ProduceSignature(rng, message, messageLen, staged, perLevel);
         m_store->CommitReservation(reservation);
+        std::memcpy(signature, staged, staged.size());
     }
     catch (...)
     {
@@ -1771,8 +1806,12 @@ void HSSSigner<HSS_PARAMS>::BuildSubtreeChain(
         const size_t otsSigLen = parentOts.SigLen();
         u32str(sig + 4 + otsSigLen, parentLms.type_id);
 
-        lms_extract_auth_path(sig + 4 + otsSigLen + 4, parent.tree,
-                              parentLeaf, parentLms);
+        byte *authPathPos = sig + 4 + otsSigLen + 4;
+        lms_extract_auth_path(authPathPos, parent.tree, parentLeaf, parentLms);
+        if (!lms_check_auth_path(authPathPos, parent.tree, parentLeaf,
+                                 parent.identifier, parentLms))
+            throw Exception(Exception::OTHER_ERROR,
+                AlgorithmName() + ": authentication path check failed");
 
         SecureWipeBuffer(C.data(), C.size());
 
@@ -1841,8 +1880,12 @@ void HSSSigner<HSS_PARAMS>::ProduceSignature(
     const size_t otsSigLen = otsP.SigLen();
     u32str(finalSig + 4 + otsSigLen, BottomLMS_P::TYPE_ID);
 
-    lms_extract_auth_path(finalSig + 4 + otsSigLen + 4, bottom.tree,
-                          q, lmsP);
+    byte *authPathPos = finalSig + 4 + otsSigLen + 4;
+    lms_extract_auth_path(authPathPos, bottom.tree, q, lmsP);
+    if (!lms_check_auth_path(authPathPos, bottom.tree, q,
+                             bottom.identifier, lmsP))
+        throw Exception(Exception::OTHER_ERROR,
+            AlgorithmName() + ": authentication path check failed");
 
     SecureWipeBuffer(C.data(), C.size());
 }

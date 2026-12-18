@@ -39,6 +39,23 @@ extern "C" void* __wrap__ZN8CryptoPP17UnalignedAllocateEm(size_t size)
     return __real__ZN8CryptoPP17UnalignedAllocateEm(size);
 }
 
+// Each level's leaf index must match the global index. All levels have the
+// same parameters here, so the LMS signatures are evenly spaced after Nspk.
+template <class Params>
+bool IsSignedAt(const CryptoPP::byte* signature, uint64_t index)
+{
+    const size_t spacing = Params::template LMSSignatureSizeAt<0>() +
+                           Params::template LMSPublicKeySizeAt<0>();
+    const uint64_t leaves = Params::template LMSParamsAt<0>::TOTAL_LEAVES;
+    for (unsigned int level = Params::L; level-- > 0; index /= leaves)
+    {
+        if (CryptoPP::GetWord<CryptoPP::word32>(false, CryptoPP::BIG_ENDIAN_ORDER,
+                signature + 4 + level * spacing) != index % leaves)
+            return false;
+    }
+    return index == 0;
+}
+
 template <class Params>
 Result TestRecovery(const char* name, uint64_t boundary)
 {
@@ -77,6 +94,9 @@ Result TestRecovery(const char* name, uint64_t boundary)
             store.AbortReservation(reservation);
         }
 
+        std::memset(signature, 0x5c, signature.size());
+        const SecByteBlock untouched(signature);
+
         allocationCount = 0;
         failurePosition = position;
         countAllocations = true;
@@ -99,7 +119,7 @@ Result TestRecovery(const char* name, uint64_t boundary)
         if (position == 0)
         {
             positions = allocationCount;
-            if (threw ||
+            if (threw || !IsSignedAt<Params>(signature, boundary) ||
                 !verifier.VerifyMessage(failedMessage, sizeof(failedMessage),
                                         signature, signature.size()))
             {
@@ -119,10 +139,17 @@ Result TestRecovery(const char* name, uint64_t boundary)
                         name, position);
             return FAILED;
         }
+        if (signature != untouched)
+        {
+            std::printf("FAILED: %s allocation %zu wrote to the signature buffer\n",
+                        name, position);
+            return FAILED;
+        }
 
         signer.SignMessage(rng, retryMessage, sizeof(retryMessage), signature);
         if (!verifier.VerifyMessage(retryMessage, sizeof(retryMessage),
                                     signature, signature.size()) ||
+            !IsSignedAt<Params>(signature, boundary + 1) ||
             store.RemainingSignatures() != Params::TotalSignatures() - boundary - 2)
         {
             std::printf("FAILED: %s same-signer retry after allocation %zu\n",

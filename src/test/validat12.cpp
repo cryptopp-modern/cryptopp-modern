@@ -5117,6 +5117,213 @@ static bool TestHSSSafeFailure()
 	}
 }
 
+// Test access to the signers' private trees. Access checks do not apply to the
+// arguments of an explicit instantiation, so the library needs no test hook.
+template <class SIGNER, SecByteBlock SIGNER::*TREE>
+struct LMSTreeAccess
+{
+	friend SecByteBlock& SignerTree(SIGNER& signer) { return signer.*TREE; }
+};
+
+template <class SIGNER, class LEVEL, std::vector<LEVEL> SIGNER::*LEVELS>
+struct HSSTreeAccess
+{
+	friend SecByteBlock& SignerTree(SIGNER& signer, size_t level) { return (signer.*LEVELS)[level].tree; }
+};
+
+typedef LMSSigner<LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8> LMSFailureSignerH5;
+typedef LMSSigner<LMS_SHA256_M24_H10, LMOTS_SHA256_N24_W2> LMSFailureSignerH10;
+typedef HSSSigner<HSS_SHA256_H5_W8_L2_Params> HSSFailureSigner;
+
+SecByteBlock& SignerTree(LMSFailureSignerH5& signer);
+SecByteBlock& SignerTree(LMSFailureSignerH10& signer);
+SecByteBlock& SignerTree(HSSFailureSigner& signer, size_t level);
+
+template struct LMSTreeAccess<LMSFailureSignerH5, &LMSFailureSignerH5::m_tree>;
+template struct LMSTreeAccess<LMSFailureSignerH10, &LMSFailureSignerH10::m_tree>;
+template struct HSSTreeAccess<HSSFailureSigner, HSSFailureSigner::LevelState, &HSSFailureSigner::m_levels>;
+
+class CommitFailsOnceStore : public SignerStateStore
+{
+public:
+	explicit CommitFailsOnceStore(uint64_t capacity) : m_store(capacity), m_fail(false) {}
+
+	void FailNextCommit() { m_fail = true; }
+
+	StateReservation ReserveNext() override { return m_store.ReserveNext(); }
+	void CommitReservation(const StateReservation &reservation) override
+	{
+		if (m_fail)
+		{
+			m_fail = false;
+			throw SignerStateIntegrityFailure("CommitFailsOnceStore: commit failed");
+		}
+		m_store.CommitReservation(reservation);
+	}
+	void AbortReservation(const StateReservation &reservation) override { m_store.AbortReservation(reservation); }
+	bool IsExhausted() const override { return m_store.IsExhausted(); }
+	bool IsHealthy() const override { return m_store.IsHealthy(); }
+	uint64_t RemainingSignatures() const override { return m_store.RemainingSignatures(); }
+
+private:
+	InsecureMemoryStateStore m_store;
+	bool m_fail;
+};
+
+// A failed signature throws, burns the expected indices and leaves the buffer alone.
+static bool SignFailsCleanly(PK_StatefulSigner& signer, RandomNumberGenerator& rng, uint64_t burned = 1)
+{
+	const byte msg[] = "failed signature";
+	SecByteBlock signature(signer.SignatureLength());
+	std::memset(signature, 0x5c, signature.size());
+	const SecByteBlock untouched(signature);
+	const uint64_t remaining = signer.RemainingSignatures();
+
+	bool threw = false;
+	try {
+		signer.SignMessage(rng, msg, sizeof(msg), signature);
+	}
+	catch (const Exception&) {
+		threw = true;
+	}
+	return threw && signature == untouched && signer.RemainingSignatures() == remaining - burned;
+}
+
+// qOffset is the position of the bottom-level leaf index in the signature.
+static bool SignVerifiesAt(PK_StatefulSigner& signer, const PK_Verifier& verifier,
+	RandomNumberGenerator& rng, size_t qOffset, word32 q, SecByteBlock& signature)
+{
+	const byte msg[] = "good signature";
+	signature.resize(signer.SignatureLength());
+	signer.SignMessage(rng, msg, sizeof(msg), signature);
+	return GetWord<word32>(false, BIG_ENDIAN_ORDER, signature + qOffset) == q &&
+		verifier.VerifyMessage(msg, sizeof(msg), signature, signature.size());
+}
+
+static bool SignVerifiesAt(PK_StatefulSigner& signer, const PK_Verifier& verifier,
+	RandomNumberGenerator& rng, word32 q)
+{
+	SecByteBlock signature;
+	return SignVerifiesAt(signer, verifier, rng, 0, q, signature);
+}
+
+// Both leaf indices must match the global index. A signature made under the
+// wrong root leaf still verifies. The root leaf index follows Nspk.
+static bool HSSSignVerifiesAt(HSSFailureSigner& signer, const PK_Verifier& verifier,
+	RandomNumberGenerator& rng, word32 globalIndex)
+{
+	const word32 leaves = LMS_SHA256_M32_H5::TOTAL_LEAVES;
+	const size_t qOffset = HSSFailureSigner::SIGNATURE_LENGTH - LMSFailureSignerH5::SIGNATURE_LENGTH;
+	SecByteBlock signature;
+	return SignVerifiesAt(signer, verifier, rng, qOffset, globalIndex % leaves, signature) &&
+		GetWord<word32>(false, BIG_ENDIAN_ORDER, signature + 4) == globalIndex / leaves;
+}
+
+template <class SIGNER>
+static bool TestLMSFailedSignature(const char* name)
+{
+	typedef typename SIGNER::LMSParameters LMS_P;
+	typedef typename SIGNER::OTSParameters OTS_P;
+
+	try {
+		AutoSeededRandomPool rng;
+		LMSPrivateKey<LMS_P, OTS_P> privKey;
+		privKey.GenerateRandom(rng, g_nullNameValuePairs);
+		LMSPublicKey<LMS_P, OTS_P> pubKey;
+		privKey.MakePublicKey(pubKey);
+		LMSVerifier<LMS_P, OTS_P> verifier(pubKey.GetPublicKeyBytePtr(), pubKey.GetPublicKeyByteLength());
+
+		CommitFailsOnceStore store(LMS_P::TOTAL_LEAVES);
+		word32 q = 0;
+		bool pass = true;
+		{
+			SIGNER signer(privKey, store);
+			pass = SignVerifiesAt(signer, verifier, rng, q++) && pass;
+			store.FailNextCommit();
+			pass = SignFailsCleanly(signer, rng) && pass;
+			q++;
+			pass = SignVerifiesAt(signer, verifier, rng, q++) && pass;
+		}
+
+		// Damage the leaf, each node of its path and the root, one per signer.
+		// The damage stays: the first call burns an index, the second does not.
+		const unsigned int h = LMS_P::H;
+		for (unsigned int i = 0; i < h + 2; i++, q++)
+		{
+			const word32 leaf = (word32(1) << h) + q;
+			const word32 node = i < h ? (leaf >> i) ^ 1 : (i == h ? leaf : 1);
+			SIGNER signer(privKey, store);
+			SignerTree(signer)[size_t(node) * LMS_P::M] ^= 1;
+			if (!SignFailsCleanly(signer, rng) || !SignFailsCleanly(signer, rng, 0))
+			{
+				std::cout << "FAILED:  " << name << " failed signature - damaged node " << node << std::endl;
+				pass = false;
+			}
+		}
+
+		// A new signer on the same key and store takes the next index.
+		SIGNER signer(privKey, store);
+		pass = SignVerifiesAt(signer, verifier, rng, q) && pass;
+
+		std::cout << (pass ? "passed:  " : "FAILED:  ") << name
+			<< " failed signature (buffer untouched, index burned)" << std::endl;
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " failed signature - " << e.what() << std::endl;
+		return false;
+	}
+}
+
+static bool TestHSSFailedSignature()
+{
+	typedef HSS_SHA256_H5_W8_L2_Params Params;
+	const char* name = "HSS[2]/LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W8";
+
+	try {
+		AutoSeededRandomPool rng;
+		HSSPrivateKey<Params> privKey;
+		privKey.GenerateRandom(rng, g_nullNameValuePairs);
+		HSSPublicKey<Params> pubKey;
+		privKey.MakePublicKey(pubKey);
+		HSSVerifier<Params> verifier(pubKey.GetPublicKeyBytePtr(), pubKey.GetPublicKeyByteLength());
+
+		const unsigned int m = LMS_SHA256_M32_H5::M;
+		const word32 leaves = LMS_SHA256_M32_H5::TOTAL_LEAVES;
+
+		CommitFailsOnceStore store(Params::TotalSignatures());
+		HSSFailureSigner signer(privKey, store);
+		bool pass = HSSSignVerifiesAt(signer, verifier, rng, 0);
+
+		store.FailNextCommit();
+		pass = SignFailsCleanly(signer, rng) && pass;
+		pass = HSSSignVerifiesAt(signer, verifier, rng, 2) && pass;
+
+		// Bottom tree: leaf 2 is the sibling of leaf 3. The next call rebuilds.
+		SignerTree(signer, 1)[size_t(leaves + 2) * m] ^= 1;
+		pass = SignFailsCleanly(signer, rng) && pass;
+		pass = HSSSignVerifiesAt(signer, verifier, rng, 4) && pass;
+
+		// Root tree: index 32 is the first under root leaf 1, whose sibling is leaf 0.
+		for (word32 i = 5; i < leaves; i++)
+		{
+			StateReservation reservation = store.ReserveNext();
+			store.AbortReservation(reservation);
+		}
+		SignerTree(signer, 0)[size_t(leaves) * m] ^= 1;
+		pass = SignFailsCleanly(signer, rng) && pass;
+		pass = HSSSignVerifiesAt(signer, verifier, rng, leaves + 1) && pass;
+
+		std::cout << (pass ? "passed:  " : "FAILED:  ") << name
+			<< " failed signature (buffer untouched, index burned)" << std::endl;
+		return pass;
+	}
+	catch (const Exception& e) {
+		std::cout << "FAILED:  " << name << " failed signature - " << e.what() << std::endl;
+		return false;
+	}
+}
+
 // ******************** HSS L=1 Tests ************************* //
 
 template <class HSS_PARAMS>
@@ -6271,6 +6478,9 @@ bool ValidateHSS()
 	pass = TestHSSOutOfRangeReservation() && pass;
 	pass = TestHSSInvalidReservationFromStore() && pass;
 	pass = TestHSSSafeFailure() && pass;
+	pass = TestLMSFailedSignature<LMSFailureSignerH5>("LMS-SHA256-M32-H5/LMOTS-SHA256-N32-W8") && pass;
+	pass = TestLMSFailedSignature<LMSFailureSignerH10>("LMS-SHA256-M24-H10/LMOTS-SHA256-N24-W2") && pass;
+	pass = TestHSSFailedSignature() && pass;
 
 	// HSS L=1: single-level hierarchy, Nspk = 0
 	pass = TestHSSKeyGen<HSS_SHA256_H5_W8_L1_Params>(
