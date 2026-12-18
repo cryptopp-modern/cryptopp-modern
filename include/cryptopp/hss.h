@@ -568,7 +568,8 @@ public:
 
     /// \brief Sign a message
     /// \details Consumes one global signing index. A failure after
-    ///  reservation burns that index.
+    ///  reservation burns that index. The signature buffer is written only
+    ///  on success.
     void SignMessage(
         RandomNumberGenerator &rng,
         const byte *message, size_t messageLen,

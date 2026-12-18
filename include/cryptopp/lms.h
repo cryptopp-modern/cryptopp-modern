@@ -684,6 +684,7 @@ protected:
 ///  each signature consumes a one-time signing index. The signer is
 ///  non-copyable and must be bound to a SignerStateStore.
 /// \details The caller must ensure the state store outlives the signer.
+///  Not thread-safe.
 template <class LMS_PARAMS, class OTS_PARAMS>
 struct LMSSigner : public PK_StatefulSigner
 {
@@ -735,6 +736,11 @@ struct LMSSigner : public PK_StatefulSigner
         return m_store->RemainingSignatures();
     }
 
+    /// \brief Sign a message
+    /// \details Consumes one signing index. A failure after reservation burns
+    ///  that index. The signature buffer is written only on success.
+    /// \details If the signer's tree fails its check, later calls throw without
+    ///  consuming an index. Construct a new signer with the same key and store.
     void SignMessage(
         RandomNumberGenerator &rng,
         const byte *message, size_t messageLen,
