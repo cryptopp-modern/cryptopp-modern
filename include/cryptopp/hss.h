@@ -441,6 +441,8 @@ public:
     ///  HSS private key format. Not portable across implementations.
     ///  A key whose SEED or I is not at full size throws InvalidArgument
     ///  before any output is written.
+    ///  The encoding does not record HSS_PARAMS. Load the key using
+    ///  its original parameter set and continue its existing signing state.
     void DEREncode(BufferedTransformation &bt) const;
     void BERDecode(BufferedTransformation &bt);
     void Save(BufferedTransformation &bt) const override { DEREncode(bt); }
@@ -526,6 +528,10 @@ protected:
 /// \details Each signature consumes one global signing index. The signer
 ///  derives per-level LMS indices from that value and rebuilds subtree
 ///  state as needed. Not thread-safe.
+/// \details The private key holds the seed and identifier only. The level
+///  count and the parameters of each level come from HSS_PARAMS. Always use
+///  a key and its state store with the original parameter set. Changing
+///  parameters can cause LM-OTS key reuse and permit signature forgery.
 template <class HSS_PARAMS>
 class HSSSigner : public PK_StatefulSigner
 {
