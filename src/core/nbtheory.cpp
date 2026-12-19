@@ -544,12 +544,23 @@ Integer CRT(const Integer &xp, const Integer &p, const Integer &xq, const Intege
 
 Integer ModularSquareRoot(const Integer &a, const Integer &p)
 {
+	// Some non-prime moduli can cause an infinite loop (CVE-2023-50981).
+	if (p < 2)
+		throw InvalidArgument("ModularSquareRoot: modulus is not prime");
+
+	if (p == 2)
+		return a%2;
+
+	if (p.IsEven())
+		throw InvalidArgument("ModularSquareRoot: modulus is not prime");
+
+	// Jacobi(n, p) cannot be -1 when p is a square.
+	// An odd square is 1 modulo 8.
+	if (p%8 == 1 && p.IsSquare())
+		throw InvalidArgument("ModularSquareRoot: modulus is not prime");
+
 	// Callers must ensure p is prime, GH #1249
 	CRYPTOPP_ASSERT(IsPrime(p));
-
-	// Cap iterations on a non-prime modulus (CVE-2023-50981).
-	// 10000 is well past what either loop needs for any practical prime.
-	const unsigned int MAX_MODULAR_SQRT_ITERATIONS = 10000;
 
 	if (p%4 == 3)
 		return a_exp_b_mod_c(a, (p+1)/4, p);
@@ -562,7 +573,10 @@ Integer ModularSquareRoot(const Integer &a, const Integer &p)
 		q >>= 1;
 	}
 
-	// Search for a quadratic non-residue.
+	// Search for n with Jacobi(n, p) == -1. One exists below p because
+	// p is odd and not a square. The cap is well past what any practical
+	// prime needs and bounds the search on other moduli.
+	const unsigned int MAX_MODULAR_SQRT_ITERATIONS = 10000;
 	Integer n=2;
 	unsigned int iters = 0;
 	while (Jacobi(n, p) != -1)
@@ -578,13 +592,10 @@ Integer ModularSquareRoot(const Integer &a, const Integer &p)
 	x = a*x%p;
 	Integer tempb, t;
 
-	// Outer Tonelli-Shanks step. The inner do-while is self-bounded by
-	// m == r returning early.
-	unsigned int outerIters = 0;
+	// r is at least 1 because p is odd. The inner loop returns when m
+	// reaches r, and each outer step lowers r to m, so both loops end.
 	while (b != 1)
 	{
-		if (++outerIters > MAX_MODULAR_SQRT_ITERATIONS)
-			throw InvalidArgument("ModularSquareRoot: iteration cap exceeded (non-prime modulus)");
 		unsigned m=0;
 		tempb = b;
 		do

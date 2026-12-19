@@ -717,39 +717,72 @@ static bool TestRabinBERDecodePrimality()
 	return pass;
 }
 
-static bool TestModularSquareRootCap()
+static bool TestModularSquareRoot()
 {
-	std::cout << "\nModularSquareRoot iteration cap tests running...\n\n";
+	std::cout << "\nModularSquareRoot tests running...\n\n";
 	bool pass = true;
 
-	// p = 9 (non-prime perfect square). Jacobi(n, 9) = (n/3)^2 >= 0 for
-	// all n coprime to 9, so the non-residue search runs to the cap.
+	// Moduli below 2, even moduli above 2 and perfect squares are rejected.
+	// Before the checks 1, 8, 10 and 12 did not return, and negative moduli
+	// reached the exponentiation. The message is checked because the search
+	// cap also throws InvalidArgument for a square.
 	{
-		bool threw = false;
-		try
+		const Integer invalid[] = {
+			Integer(-5), Integer(-1), Integer::Zero(), Integer::One(),
+			Integer(4), Integer(8), Integer(10), Integer(12), Integer(9), Integer(25),
+			(Integer::Power2(127) - Integer::One()).Squared()
+		};
+
+		bool ok = true;
+		for (size_t i = 0; i < COUNTOF(invalid); i++)
 		{
-			ModularSquareRoot(Integer(4), Integer(9));
+			bool threw = false;
+			try
+			{
+				(void)ModularSquareRoot(Integer(4), invalid[i]);
+			}
+			catch (const InvalidArgument& e)
+			{
+				threw = std::string(e.what()).find("modulus is not prime") != std::string::npos;
+			}
+			ok = threw && ok;
 		}
-		catch (const InvalidArgument&)
-		{
-			threw = true;
-		}
-		std::cout << (threw ? "passed    " : "FAILED    ") << "p = 9 (non-prime) trips the cap\n";
-		pass = threw && pass;
+		std::cout << (ok ? "passed    " : "FAILED    ") << "invalid moduli are rejected\n";
+		pass = ok && pass;
 	}
 
-	// Regression with prime p where p%4 != 3, so the (p+1)/4 shortcut does
-	// not apply and the non-residue search and Tonelli-Shanks step both run.
+	// Check both positive and negative inputs modulo 2.
 	{
-		const Integer p(17), a(4);
-		bool ok = false;
-		try
+		bool ok = true;
+		for (long a = -3; a < 4; a++)
+			ok = (ModularSquareRoot(Integer(a), Integer::Two()) == Integer(a % 2 != 0 ? 1L : 0L)) && ok;
+		std::cout << (ok ? "passed    " : "FAILED    ") << "p = 2\n";
+		pass = ok && pass;
+	}
+
+	// 7 takes the exponentiation path, 13 and 17 the Tonelli-Shanks path.
+	// Every square, zero included, has a root.
+	{
+		const long primes[] = {7, 13, 17};
+		bool ok = true;
+		for (size_t i = 0; i < COUNTOF(primes); i++)
 		{
-			Integer x = ModularSquareRoot(a, p);
-			ok = (x.Squared() % p == a);
+			const Integer p(primes[i]);
+			for (long a = 0; a < primes[i]; a++)
+			{
+				const Integer square((a * a) % primes[i]);
+				ok = (ModularSquareRoot(square, p).Squared() % p == square) && ok;
+			}
 		}
-		catch (const Exception&) {}
-		std::cout << (ok ? "passed    " : "FAILED    ") << "p = 17, sqrt(4) round-trips\n";
+		std::cout << (ok ? "passed    " : "FAILED    ") << "squares modulo 7, 13 and 17 round-trip\n";
+		pass = ok && pass;
+	}
+
+	// On the Tonelli-Shanks path a non-residue gives zero.
+	{
+		const bool ok = ModularSquareRoot(Integer(2), Integer(13)).IsZero() &&
+			ModularSquareRoot(Integer(3), Integer(17)).IsZero();
+		std::cout << (ok ? "passed    " : "FAILED    ") << "non-residues modulo 13 and 17 give zero\n";
 		pass = ok && pass;
 	}
 
@@ -761,7 +794,7 @@ bool ValidateRabin_Encrypt()
 	bool pass = true, fail;
 
 	pass = TestRabinBERDecodePrimality() && pass;
-	pass = TestModularSquareRootCap() && pass;
+	pass = TestModularSquareRoot() && pass;
 
 #if defined(CRYPTOPP_EXTENDED_VALIDATION)
 	{
