@@ -40,6 +40,12 @@ We will publish details after a fix is available.
 
 ## Security Advisories
 
+### ModularSquareRoot hardening (CVE-2023-50981)
+
+Direct calls to `ModularSquareRoot` with certain invalid moduli could still hang despite the iteration limits. These moduli are now rejected.
+
+A review of the library's own callers found no path from untrusted input to the remaining hangs.
+
 ### HSS public key level count (fixed in 2026.12.0)
 
 `HSSVerifier` did not compare the level count in an HSS public key with the verifier's configured level count. In the tested case, a verifier configured for fewer levels than the key declared accepted a signer-generated child public key as the signed message.
