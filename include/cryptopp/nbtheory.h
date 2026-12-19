@@ -220,10 +220,16 @@ inline Integer ModularExponentiation(const Integer &x, const Integer &e, const I
 	{return a_exp_b_mod_c(x, e, m);}
 
 /// \brief Extract a modular square root
-/// \param a the number to extract square root
+/// \param a the value whose square root is required
 /// \param p the prime modulus
-/// \return the modular square root if it exists
-/// \details ModularSquareRoot returns <tt>x</tt> such that <tt>x*x%p == a</tt>, <tt>p</tt> prime
+/// \return a modular square root of <tt>a</tt> modulo <tt>p</tt>, if one exists
+/// \throw InvalidArgument if <tt>p</tt> is less than 2, even and greater than 2, or a perfect square
+/// \throw InvalidArgument if the search for a value with Jacobi symbol -1 exceeds its limit
+/// \pre For odd prime moduli, <tt>a</tt> must be reduced modulo <tt>p</tt>.
+/// \details The caller must ensure <tt>p</tt> is prime. Other composite
+///   moduli are not detected and may give incorrect results.
+/// \details If a square root may not exist, the caller must verify the
+///   returned value.
 CRYPTOPP_DLL Integer CRYPTOPP_API ModularSquareRoot(const Integer &a, const Integer &p);
 
 /// \brief Extract a modular root
