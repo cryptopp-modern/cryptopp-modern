@@ -101,7 +101,7 @@ void TF_VerifierBase::InputSignature(PK_MessageAccumulator &messageAccumulator, 
 		throw PK_SignatureScheme::KeyTooShort();
 
 	ma.m_representative.New(MessageRepresentativeLength());
-	Integer x = Integer::Zero();	// zero is not a valid representative, so malformed signatures don't verify
+	Integer x = Integer::Zero();	// malformed signatures take the zero representative path below
 	// RFC 8017, Sections 5.2.2, 8.1.2 and 8.2.2: the signature must have the right length and be in range
 	if (signatureLength == SignatureLength())
 	{

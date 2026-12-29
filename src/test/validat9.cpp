@@ -40,6 +40,7 @@
 #include <iostream>
 #include <iomanip>
 #include <sstream>
+#include <vector>
 
 // Aggressive stack checking with VS2005 SP1 and above.
 #if (_MSC_FULL_VER >= 140050727)
@@ -111,6 +112,48 @@ bool TestSignatureBounds(const char *name, const SIGNER &signer, const VERIFIER 
 
 	std::cout << (fail ? "FAILED    " : "passed    ");
 	std::cout << name << " signature with wrong length\n";
+
+	// A rejected signature must not stop the accumulator from being used again
+	member_ptr<PK_MessageAccumulator> ma(verifier.NewVerificationAccumulator());
+	verifier.InputSignature(*ma, malformed, length+1);
+	ma->Update(message, sizeof(message));
+	fail = verifier.VerifyAndRestart(*ma);
+	verifier.InputSignature(*ma, signature, length);
+	ma->Update(message, sizeof(message));
+	fail = !verifier.VerifyAndRestart(*ma) || fail;
+	pass = pass && !fail;
+
+	std::cout << (fail ? "FAILED    " : "passed    ");
+	std::cout << name << " verification after a rejected signature\n";
+
+	// Message recovery takes the signature through the same checks
+	if (verifier.MaxRecoverableLength() > 0)
+	{
+		SecByteBlock recovered(verifier.MaxRecoverableLength());
+		signer.SignMessageWithRecovery(GlobalRNG(), message, sizeof(message), NULLPTR, 0, signature);
+		s.Decode(signature, length);
+
+		DecodingResult result = verifier.RecoverMessage(recovered, NULLPTR, 0, signature, length);
+		fail = !result.isValidCoding || result.messageLength != sizeof(message) ||
+			std::memcmp(recovered, message, sizeof(message)) != 0;
+		pass = pass && !fail;
+
+		std::cout << (fail ? "FAILED    " : "passed    ");
+		std::cout << name << " recovery with valid signature\n";
+
+		s.Encode(malformed, length+1);
+		fail = verifier.RecoverMessage(recovered, NULLPTR, 0, malformed, length+1).isValidCoding;
+		fail = verifier.RecoverMessage(recovered, NULLPTR, 0, signature, length-1).isValidCoding || fail;
+		if (max < n - 1)
+		{
+			(n - s).Encode(malformed, length);
+			fail = verifier.RecoverMessage(recovered, NULLPTR, 0, malformed, length).isValidCoding || fail;
+		}
+		pass = pass && !fail;
+
+		std::cout << (fail ? "FAILED    " : "passed    ");
+		std::cout << name << " recovery with malformed signature\n";
+	}
 
 	return pass;
 }
