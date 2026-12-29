@@ -63,6 +63,96 @@ inline bool operator!=(const x25519& lhs, const x25519& rhs)
 	return !operator==(lhs, rhs);
 }
 
+// Valid keys must agree, and a peer key whose order divides the cofactor must be
+// refused with the output left alone, whether or not the key is validated.
+template <class KA>
+bool CofactorAgreementValidate(const char *name, const KA &d, const byte *smallOrder)
+{
+	SecByteBlock priv1(d.PrivateKeyLength()), pub1(d.PublicKeyLength());
+	SecByteBlock priv2(d.PrivateKeyLength()), pub2(d.PublicKeyLength());
+	SecByteBlock val1(d.AgreedValueLength()), val2(d.AgreedValueLength());
+	d.GenerateKeyPair(GlobalRNG(), priv1, pub1);
+	d.GenerateKeyPair(GlobalRNG(), priv2, pub2);
+
+	bool fail = !d.Agree(val1, priv1, pub2) || !d.Agree(val2, priv2, pub1) || val1 != val2;
+	bool pass = !fail;
+	std::cout << (fail ? "FAILED    " : "passed    ") << name << ", agreement with valid keys" << std::endl;
+
+	SecByteBlock untouched(val1.size());
+	std::memset(untouched.BytePtr(), 0xA5, untouched.size());
+	fail = false;
+	for (int validate = 0; validate < 2; validate++)
+	{
+		val1 = untouched;
+		fail = d.Agree(val1, priv1, smallOrder, validate != 0) || val1 != untouched || fail;
+	}
+	pass = !fail && pass;
+	std::cout << (fail ? "FAILED    " : "passed    ") << name << ", small order public key rejected" << std::endl;
+	return pass;
+}
+
+// Removes the prime order component of r. Encodes the rest if it is a point
+// on the curve, other than the identity, whose order divides the cofactor.
+// The encoding must decode again, so that a refusal is not a decoding failure.
+template <class EC>
+bool EncodeSmallOrderPoint(const DL_GroupParameters_EC<EC> &params, const typename EC::Point &r, SecByteBlock &encoded)
+{
+	const EC &curve = params.GetCurve();
+	const typename EC::Point p = curve.Multiply(params.GetSubgroupOrder(), r);
+	if (p.identity || !curve.VerifyPoint(p) || !curve.Multiply(params.GetCofactor(), p).identity)
+		return false;
+	encoded.New(params.GetEncodedElementSize(true));
+	params.EncodeElement(true, p, encoded);
+	typename EC::Point decoded;
+	return curve.DecodePoint(decoded, encoded, encoded.size()) && decoded == p;
+}
+
+bool SmallOrderPoint(const DL_GroupParameters_EC<ECP> &params, SecByteBlock &encoded)
+{
+	const ECP &curve = params.GetCurve();
+	SecByteBlock compressed(curve.EncodedPointSize(true));
+	for (unsigned int i = 0; i < 64; i++)
+	{
+		const Integer x(GlobalRNG(), Integer::Zero(), curve.GetField().GetModulus() - Integer::One());
+		compressed[0] = 2;
+		x.Encode(compressed + 1, compressed.size() - 1);
+		ECP::Point r;
+		if (curve.DecodePoint(r, compressed, compressed.size()) && curve.VerifyPoint(r) && EncodeSmallOrderPoint(params, r, encoded))
+			return true;
+	}
+	return false;
+}
+
+// On a binary curve the point with x = 0 has order 2.
+bool SmallOrderPoint(const DL_GroupParameters_EC<EC2N> &params, SecByteBlock &encoded)
+{
+	const EC2N &curve = params.GetCurve();
+	SecByteBlock compressed(curve.EncodedPointSize(true));
+	std::memset(compressed, 0x00, compressed.size());
+	compressed[0] = 2;
+	EC2N::Point r;
+	return curve.DecodePoint(r, compressed, compressed.size()) && curve.VerifyPoint(r) && EncodeSmallOrderPoint(params, r, encoded);
+}
+
+template <class KA>
+bool CofactorAgreementValidateEC(const char *name, KA &d)
+{
+	bool pass = true;
+	for (int compress = 0; compress < 2; compress++)
+	{
+		d.AccessGroupParameters().SetPointCompression(compress != 0);
+		SecByteBlock smallOrder;
+		if (SmallOrderPoint(d.GetGroupParameters(), smallOrder))
+			pass = CofactorAgreementValidate(name, d, smallOrder) && pass;
+		else
+		{
+			pass = false;
+			std::cout << "FAILED    " << name << ", no small order point found" << std::endl;
+		}
+	}
+	return pass;
+}
+
 ANONYMOUS_NAMESPACE_END
 
 bool ValidateDH()
@@ -71,7 +161,16 @@ bool ValidateDH()
 
 	FileSource f(DataDir("TestData/dh1024.dat").c_str(), true, new HexDecoder);
 	DH dh(f);
-	return SimpleKeyAgreementValidate(dh);
+	bool pass = SimpleKeyAgreementValidate(dh);
+
+	// The group of a safe prime has cofactor 2, and p - 1 has order 2.
+	FileSource f2(DataDir("TestData/dh1024.dat").c_str(), true, new HexDecoder);
+	DH_Domain<DL_GroupParameters_GFP_DefaultSafePrime, IncompatibleCofactorMultiplication> dhc(f2);
+	SecByteBlock smallOrder(dhc.PublicKeyLength());
+	(dhc.GetGroupParameters().GetModulus() - Integer::One()).Encode(smallOrder, smallOrder.size());
+	pass = CofactorAgreementValidate("DH with cofactor multiplication", dhc, smallOrder) && pass;
+
+	return pass;
 }
 
 bool ValidateX25519()
@@ -243,6 +342,12 @@ bool ValidateECP_Agreement()
 	pass = SimpleKeyAgreementValidate(ecdhc) && pass;
 	pass = AuthenticatedKeyAgreementValidate(ecmqvc) && pass;
 
+	// secp128r2 has cofactor 4
+	ECDH<ECP>::Domain cofactor(ASN1::secp128r2());
+	ECDH<ECP, CompatibleCofactorMultiplication>::Domain compatible(ASN1::secp128r2());
+	pass = CofactorAgreementValidateEC("ECDH secp128r2", cofactor) && pass;
+	pass = CofactorAgreementValidateEC("ECDH secp128r2 with compatible cofactor multiplication", compatible) && pass;
+
 	return pass;
 }
 
@@ -258,6 +363,26 @@ bool ValidateEC2N_Agreement()
 	ecmqvc.AccessGroupParameters().SetPointCompression(true);
 	pass = SimpleKeyAgreementValidate(ecdhc) && pass;
 	pass = AuthenticatedKeyAgreementValidate(ecmqvc) && pass;
+
+	// The compressed point with x = 0 has order 2, which divides the cofactor.
+	// The shared secret would be the point at infinity for every private key.
+	{
+		SecByteBlock priv(ecdhc.PrivateKeyLength()), pub(ecdhc.PublicKeyLength());
+		SecByteBlock val(ecdhc.AgreedValueLength());
+		ecdhc.GenerateKeyPair(GlobalRNG(), priv, pub);
+		std::memset(pub, 0x00, pub.size());
+		pub[0] = 2;
+
+		const bool fail = ecdhc.Agree(val, priv, pub);
+		pass = !fail && pass;
+		std::cout << (fail ? "FAILED    " : "passed    ") << "small order public key rejected" << std::endl;
+	}
+
+	// sect193r1 has cofactor 2
+	ECDH<EC2N>::Domain cofactor(ASN1::sect193r1());
+	ECDH<EC2N, CompatibleCofactorMultiplication>::Domain compatible(ASN1::sect193r1());
+	pass = CofactorAgreementValidateEC("ECDH sect193r1", cofactor) && pass;
+	pass = CofactorAgreementValidateEC("ECDH sect193r1 with compatible cofactor multiplication", compatible) && pass;
 
 	return pass;
 }

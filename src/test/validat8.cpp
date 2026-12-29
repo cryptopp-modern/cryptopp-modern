@@ -1007,6 +1007,45 @@ bool ValidateEC2N_Encrypt()
 	cpub.AccessKey().AccessGroupParameters().SetPointCompression(true);
 	pass = CryptoSystemValidate(cpriv, cpub) && pass;
 
+	// With cofactor multiplication an ephemeral key of order 2 gives the identity,
+	// which needs no private key. A ciphertext built on it must not decrypt.
+	{
+		typedef ECIES<EC2N, SHA1, CompatibleCofactorMultiplication> ES;
+		ES::Decryptor priv(GlobalRNG(), ASN1::sect193r1());
+		ES::Encryptor pub(priv);
+		priv.AccessKey().AccessGroupParameters().SetPointCompression(true);
+		pub.AccessKey().AccessGroupParameters().SetPointCompression(true);
+		pass = CryptoSystemValidate(priv, pub) && pass;
+
+		const DL_GroupParameters_EC<EC2N> &params = priv.GetKey().GetGroupParameters();
+		const DL_KeyDerivationAlgorithm_P1363<EC2N::Point, true, P1363_KDF2<SHA1> > kdf;
+		const DL_EncryptionAlgorithm_Xor<HMAC<SHA1>, true, false> cipher;
+		const byte message[] = "small order";
+		const size_t elementSize = params.GetEncodedElementSize(true);
+
+		SecByteBlock ciphertext(elementSize + cipher.GetSymmetricCiphertextLength(sizeof(message)));
+		std::memset(ciphertext, 0x00, elementSize);
+		ciphertext[0] = 2;
+		const EC2N::Point ephemeral = params.DecodeElement(ciphertext, false);
+
+		SecByteBlock key(cipher.GetSymmetricKeyLength(sizeof(message)));
+		kdf.Derive(params, key, key.size(), EC2N::Point(), ephemeral, g_nullNameValuePairs);
+		cipher.SymmetricEncrypt(GlobalRNG(), key, message, sizeof(message), ciphertext + elementSize, g_nullNameValuePairs);
+
+		// Decryption draws a random blinding value, so try more than once.
+		SecByteBlock recovered(priv.MaxPlaintextLength(ciphertext.size()));
+		SecByteBlock untouched(recovered.size());
+		std::memset(untouched.BytePtr(), 0xA5, untouched.size());
+		bool fail = false;
+		for (unsigned int i = 0; i < 16; i++)
+		{
+			recovered = untouched;
+			fail = priv.Decrypt(GlobalRNG(), ciphertext, ciphertext.size(), recovered).isValidCoding || recovered != untouched || fail;
+		}
+		pass = !fail && pass;
+		std::cout << (fail ? "FAILED    " : "passed    ") << "small order ephemeral key rejected" << std::endl;
+	}
+
 	return pass;
 }
 
