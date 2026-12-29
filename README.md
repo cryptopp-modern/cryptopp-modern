@@ -2,7 +2,7 @@
 
 **A maintained, modernized fork of Crypto++ with new algorithms and security improvements**
 
-[![Version](https://img.shields.io/badge/version-2026.12.0-blue.svg)](https://github.com/cryptopp-modern/cryptopp-modern/releases)
+[![Version](https://img.shields.io/badge/version-2026.12.1-blue.svg)](https://github.com/cryptopp-modern/cryptopp-modern/releases)
 [![License](https://img.shields.io/badge/license-Boost-green.svg)](LICENSE)
 
 ---
@@ -24,7 +24,12 @@
 ---
 
 
-## What's New in 2026.12.0
+## What's New in 2026.12.1
+
+- **Key agreement** - Diffie-Hellman and ECDH with cofactor multiplication now refuse a peer public key that gives the identity as the agreed element. Previously a public key of small order was accepted and the agreed value did not depend on the private key (GHSA-qcc6-4gh5-mpph). Rebuild applications: the fix is in a header.
+- **GCM** - An IV that is not 96 bits long, and whose initial counter block ends in `ffffffff`, no longer carries into the upper 96 bits of the counter. Its output did not match other implementations. Data encrypted by an earlier release with an affected IV will still pass authentication after upgrading, but will decrypt to incorrect plaintext.
+
+### Previously in 2026.12.0
 
 - **HSS** - `HSSVerifier` now rejects a public key whose level count differs from the verifier's configured level count (GHSA-6qf9-4jf4-4hpg).
 - **LMS** - Added verification for all 20 SHA-256/192 LMS and LM-OTS parameter pairs of RFC 9858, checked against NIST ACVP vectors (#164). The verifier rejects a public key whose typecodes do not match its parameter set (#162).
@@ -41,15 +46,6 @@
 - **Packagers** - The GNUmakefile no longer installs `validate.h` and `bench.h`; CMake now installs `factory.h` and `xaes_256_gcm.h` (#139).
 - **Builds** - GNUmakefile per-file rules work on rebuilds (#137), `-fno-devirtualize` survives a command-line `CXXFLAGS` (#141), flag filtering and CMake probe option splitting are fixed (#142), and `DataDir()` is defined once (#135).
 - **ARM** - The Cryptogams asm no longer requests an executable stack and builds on armhf and ARMv8 (#138); 32-bit ARM NEON detection is fixed for Clang and soft-float CMake builds, so configure a fresh build directory (#142).
-
-### Previously in 2026.11.0
-
-- **EAX and AES-CTR-HMAC** - Repeated EAX resynchronisation carried stale CMAC state into the nonce tag, and AES-CTR-HMAC one-shot calls threw `BadState` when an object was reused. Ciphertext produced through the faulty EAX one-shot path will not verify through the corrected path (#119). Debug builds no longer assert on empty AEAD messages (#124).
-- **CMAC** - `Restart` no longer runs a block encryption, which makes EAX resynchronisation cheaper (#128).
-- **BLAKE3** - The SSE4.1 path is compiled without AVX2, fixing SIGILL on CPUs without AVX, and a QEMU Nehalem CI job runs the suite without AVX (#122). The nmake x64 build links again (#129).
-- **Argon2** - Unknown variants and input lengths exceeding the RFC 9106 limits are rejected, and temporary blocks are wiped (#126).
-- **ML-DSA** - Key generation, signing and verification are checked against NIST ACVP vectors in the validation suite (#127).
-- **Builds** - 32-bit x86 builds with GCC link-time optimisation link again (#131); `msvc-debug` and `msvc-release` are build and test presets on the `msvc` configure preset (#130); the Visual Studio projects keep compiler options inherited from property sheets (#117); `SafeConvert` no longer triggers a Clang mixed-sign warning (#120).
 
 ---
 

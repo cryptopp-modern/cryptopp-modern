@@ -3,7 +3,7 @@
 ## Supported Versions
 
 Currently supported:
-- 2026.12.0 (current release)
+- 2026.12.1 (current release)
 
 Older releases are not actively supported. Users on earlier versions should upgrade to receive security fixes. We incorporate critical security fixes from upstream Crypto++ and monitor for security issues in the cryptographic algorithms we implement.
 
@@ -21,8 +21,8 @@ Check the fingerprint, import the key, then verify the archive:
 ```sh
 gpg --show-keys --with-fingerprint KEYS
 gpg --import KEYS
-gpg --verify cryptopp-modern-2026.12.0.zip.sig cryptopp-modern-2026.12.0.zip
-gpg --verify cryptopp-modern-2026.12.0.tar.gz.sig cryptopp-modern-2026.12.0.tar.gz
+gpg --verify cryptopp-modern-2026.12.1.zip.sig cryptopp-modern-2026.12.1.zip
+gpg --verify cryptopp-modern-2026.12.1.tar.gz.sig cryptopp-modern-2026.12.1.tar.gz
 ```
 
 Make sure the fingerprint matches the value above before trusting the archive.
@@ -45,6 +45,18 @@ We will publish details after a fix is available.
 Direct calls to `ModularSquareRoot` with certain invalid moduli could still hang despite the iteration limits. These moduli are now rejected.
 
 A review of the library's own callers found no path from untrusted input to the remaining hangs.
+
+### Cofactor key agreement identity check (fixed in 2026.12.1)
+
+Diffie-Hellman and ECDH with cofactor multiplication did not check the agreed element. A peer public key whose order divides the cofactor gave the identity, so `Agree` returned `true` with an agreed value that did not depend on the private key. `ECDH<ECP>` and `ECDH<EC2N>` use cofactor multiplication by default. Curves with cofactor 1, which include the NIST prime curves, secp256k1 and the Brainpool curves, are not affected.
+
+**Severity:** Medium. The private key is not disclosed. The impact depends on how the application validates peer public keys and uses the agreed value.
+
+**Affected versions:** 2025.11.0 through 2026.12.0. The same code is present in upstream Crypto++.
+
+**Fix:** `Agree()` now returns `false` if cofactor multiplication produces the identity. Applications and dependent libraries must be rebuilt against the corrected headers.
+
+**Advisory:** GHSA-qcc6-4gh5-mpph.
 
 ### HSS public key level count (fixed in 2026.12.0)
 
