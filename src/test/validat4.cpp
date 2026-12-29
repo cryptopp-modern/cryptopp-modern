@@ -1941,6 +1941,66 @@ static bool TestEAXResynchronization()
 	return !fail && pass;
 }
 
+// One encryption and one decryption object, alternating a 96-bit IV with IVs
+// whose initial counter block ends in ffffffff. Wycheproof tcId 79 and 82.
+static bool TestGCMCounterWrapReuse()
+{
+	static const char *const wrap[][2] = {
+		{"1a552e67cdc4dc1a33b824874ebf0bed",
+		 "948ca37a8e6649e88aeffb1c598f3607007702417ea0e0bc3c60ad5a949886de968cf53ea6462aed99b381bfa2af9751c39d1b6e86d1be6a"},
+		{"99821c2dd5daecded07300f577f7aff1",
+		 "127af9b39ecdfc57bb11a2847c7c2d3d8f938f40f877e0c4af37d0fe9af033052bd537c4ae978f6007eb2fe4a958f8434d40684899507c7c"}
+	};
+	const size_t messageLength = 40, tagLength = 16;
+	const byte message[40] = {0};
+	std::string key, iv96;
+	StringSource("00112233445566778899aabbccddeeff", true, new HexDecoder(new StringSink(key)));
+	StringSource("000102030405060708090a0b", true, new HexDecoder(new StringSink(iv96)));
+
+	GCM<AES>::Encryption enc;
+	GCM<AES>::Decryption dec;
+	enc.SetKeyWithIV(ConstBytePtr(key), key.size(), ConstBytePtr(iv96), iv96.size());
+	dec.SetKeyWithIV(ConstBytePtr(key), key.size(), ConstBytePtr(iv96), iv96.size());
+
+	byte reference[40], referenceTag[16], actual[40], actualTag[16], out[40];
+	GCM<AES>::Encryption fresh;
+	fresh.SetKeyWithIV(ConstBytePtr(key), key.size(), ConstBytePtr(iv96), iv96.size());
+	fresh.EncryptAndAuthenticate(reference, referenceTag, tagLength, ConstBytePtr(iv96), static_cast<int>(iv96.size()),
+		NULLPTR, 0, message, messageLength);
+
+	bool fail = false;
+	for (unsigned int n = 0; n < 2*COUNTOF(wrap); n++)
+	{
+		std::string iv, expected;
+		StringSource(wrap[n % COUNTOF(wrap)][0], true, new HexDecoder(new StringSink(iv)));
+		StringSource(wrap[n % COUNTOF(wrap)][1], true, new HexDecoder(new StringSink(expected)));
+
+		// In pieces, so that the keystream is taken across block boundaries.
+		enc.Resynchronize(ConstBytePtr(iv), static_cast<int>(iv.size()));
+		for (size_t i = 0; i < messageLength; i += 7)
+			enc.ProcessData(actual + i, message + i, STDMIN(size_t(7), messageLength - i));
+		enc.TruncatedFinal(actualTag, tagLength);
+		fail = std::memcmp(actual, expected.data(), messageLength) != 0 ||
+			std::memcmp(actualTag, expected.data() + messageLength, tagLength) != 0 || fail;
+
+		const bool verified = dec.DecryptAndVerify(out, ConstBytePtr(expected) + messageLength, tagLength,
+			ConstBytePtr(iv), static_cast<int>(iv.size()), NULLPTR, 0, ConstBytePtr(expected), messageLength);
+		fail = !verified || std::memcmp(out, message, messageLength) != 0 || fail;
+
+		enc.EncryptAndAuthenticate(actual, actualTag, tagLength, ConstBytePtr(iv96), static_cast<int>(iv96.size()),
+			NULLPTR, 0, message, messageLength);
+		fail = std::memcmp(actual, reference, messageLength) != 0 ||
+			std::memcmp(actualTag, referenceTag, tagLength) != 0 || fail;
+
+		const bool verified96 = dec.DecryptAndVerify(out, referenceTag, tagLength,
+			ConstBytePtr(iv96), static_cast<int>(iv96.size()), NULLPTR, 0, reference, messageLength);
+		fail = !verified96 || std::memcmp(out, message, messageLength) != 0 || fail;
+	}
+
+	std::cout << (fail ? "FAILED   " : "passed   ") << "GCM object reuse across counter wrap and 96-bit IVs\n";
+	return !fail;
+}
+
 bool ValidateGCM()
 {
 	std::cout << "\nAES/GCM validation suite running...\n";
@@ -1956,6 +2016,7 @@ bool ValidateGCM()
 	pass = TestAEADResynchronization<ChaCha20Poly1305>() && pass;
 	pass = TestAEADResynchronization<XChaCha20Poly1305>() && pass;
 	pass = TestEAXResynchronization() && pass;
+	pass = TestGCMCounterWrapReuse() && pass;
 
 	// Regression coverage for zero-length AEAD tags (upstream issue #1364).
 	std::cout << "\nAEAD zero-length tag rejection:\n\n";
