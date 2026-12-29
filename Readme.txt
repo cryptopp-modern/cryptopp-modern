@@ -1,5 +1,5 @@
 cryptopp-modern: Maintained Fork of the Crypto++ Library
-Version 2026.12.0 - December 2026
+Version 2026.12.1 - December 2026
 
 cryptopp-modern is an actively maintained fork of the Crypto++ library,
 a free C++ class library of cryptographic schemes. The library contains
@@ -308,6 +308,27 @@ documentation is one of the highest returns on investment.
 
 The items in this section comprise the most recent history. Please see History.txt
 for the record back to Crypto++ 1.0.
+
+2026.12.1 - December 2026
+      - patch release (cofactor key agreement identity check, GCM counter
+        wrap)
+      - refused peer public keys that give the identity as the agreed
+        element in Diffie-Hellman and ECDH with cofactor multiplication
+        (advisory GHSA-qcc6-4gh5-mpph)
+        * a public key of small order was accepted, and the agreed value
+          did not depend on the private key
+        * curves with cofactor 1 are not affected
+        * the fix is in pubkey.h; applications and dependent libraries
+          must be rebuilt
+      - fixed the GCM counter for IVs that are not 96 bits long and whose
+        initial counter block ends in ffffffff
+        * the first increment carried into the upper 96 bits of the
+          counter, so the output did not match SP 800-38D; 96-bit IVs
+          are not affected
+        * data encrypted by earlier releases with an affected IV still
+          passes authentication but decrypts to incorrect plaintext
+        * statically linked applications must be relinked
+      - both issues reported by 21HoKim (https://github.com/21HoKim)
 
 2026.12.0 - December 2026
       - minor release (LMS verification for SHA-256/192, key and signature

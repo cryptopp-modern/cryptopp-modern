@@ -26,6 +26,10 @@
 
 ### cryptopp-modern Releases
 
+**2026.12.1** (December 2026) - Cofactor Key Agreement Identity Check, GCM Counter Wrap (Patch)
+- Refused peer public keys that give the identity in Diffie-Hellman and ECDH with cofactor multiplication (GHSA-qcc6-4gh5-mpph)
+- Fixed the GCM counter for IVs that are not 96 bits long and whose initial counter block ends in `ffffffff`
+
 **2026.12.0** (December 2026) - LMS SHA-256/192 Verification, Key and Signature Checks (Minor)
 - Rejected HSS public keys whose level count does not match the verifier's parameter set (GHSA-6qf9-4jf4-4hpg)
 - Added verification for all 20 SHA-256/192 LMS and LM-OTS parameter pairs (#164); rejected LMS public keys whose typecodes do not match the verifier's parameter set (#162)
@@ -231,10 +235,10 @@ This is a maintained fork to:
 
 ### cryptopp-modern vs. Upstream Crypto++
 
-| Aspect | Crypto++ 8.9.0 | cryptopp-modern 2026.12.0 |
+| Aspect | Crypto++ 8.9.0 | cryptopp-modern 2026.12.1 |
 |--------|----------------|---------------------------|
 | **Last Release** | October 1, 2023 | December 2026 |
-| **Versioning** | Semantic (8.9.0) | Calendar (2026.12.0) |
+| **Versioning** | Semantic (8.9.0) | Calendar (2026.12.1) |
 | **BLAKE3** | ❌ | ✅ with AVX-512 (over 4000 MiB/s) |
 | **Argon2** | ❌ | ✅ RFC 9106 |
 | **XAES-256-GCM** | ❌ | ✅ C2SP spec |
@@ -268,6 +272,6 @@ This is a maintained fork to:
 
 ---
 
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-30
 **Fork Point:** Crypto++ 8.9.0 (commit 60f81a77)
-**Current Version:** 2026.12.0
+**Current Version:** 2026.12.1

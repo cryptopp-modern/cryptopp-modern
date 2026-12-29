@@ -1,6 +1,6 @@
 # cryptopp-modern Development Roadmap
 
-**Current Version:** 2026.12.0
+**Current Version:** 2026.12.1
 
 ---
 
@@ -184,6 +184,10 @@ See [FORK.md](FORK.md) for project details and direction.
 ---
 
 ## Version History
+
+### 2026.12.1 (December 2026) - Cofactor Key Agreement Identity Check, GCM Counter Wrap
+- **Key agreement** - Peer public keys that give the identity refused in Diffie-Hellman and ECDH with cofactor multiplication (GHSA-qcc6-4gh5-mpph)
+- **GCM** - Counter no longer carries into the upper 96 bits for IVs that are not 96 bits long and whose initial counter block ends in `ffffffff`
 
 ### 2026.12.0 (December 2026) - LMS SHA-256/192 Verification, Key and Signature Checks
 - **HSS** - Public keys whose level count does not match the verifier's parameter set rejected (GHSA-6qf9-4jf4-4hpg)
